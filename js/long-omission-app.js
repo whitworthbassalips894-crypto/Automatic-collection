@@ -3,7 +3,10 @@
 
   const Core = window.LongOmissionCore;
 
+  const REMOTE_DRAWS_URL = 'https://whitworthbassalips894-crypto.github.io/Number-selection-tool/data/draws.json';
+
   const state = {
+    localPayload: null,
     draws: [],
     yearZodiac: null,
     zodiacMap: {},
@@ -83,10 +86,10 @@
     const sp = Core.getSpecialNumber(latest);
     const spZ = Core.getSpecialZodiac(latest) || '-';
     meta.innerHTML = `
-      <span>期数范围：<strong>${escapeHtml(Core.getIssueId(first))}</strong> ~ <strong>${escapeHtml(Core.getIssueId(latest))}</strong></span>
-      <span>总期数：<strong>${state.draws.length}</strong></span>
-      <span>最新一期：<strong>${escapeHtml(Core.getIssueId(latest))}</strong> (${escapeHtml(latest.date || '')}) 特码 <strong>${Core.pad2(sp)}</strong> (${escapeHtml(spZ)})</span>
-      <span>推导生肖年：<strong>${escapeHtml(state.yearZodiac || '-')}年</strong></span>
+      <span>数据截至：<strong>${escapeHtml(Core.getIssueId(latest))}</strong>（${escapeHtml(latest.date || '')}）</span>
+      <span>范围：<strong>${escapeHtml(Core.getIssueId(first))}</strong> ~ <strong>${escapeHtml(Core.getIssueId(latest))}</strong>（共 <strong>${state.draws.length}</strong> 期）</span>
+      <span>最新特码：<strong>${Core.pad2(sp)}</strong> (${escapeHtml(spZ)})</span>
+      <span>生肖年：<strong>${escapeHtml(state.yearZodiac || '-')}年</strong></span>
     `;
   }
 
@@ -418,12 +421,68 @@
     });
   }
 
+  async function syncFromRemote() {
+    const btn = el('btn-sync-now');
+    const status = el('sync-status');
+    btn.disabled = true;
+    btn.textContent = '同步中...';
+    status.style.color = 'var(--muted)';
+    status.textContent = '正在从 Number-selection-tool 拉取最新开奖数据...';
+
+    try {
+      const resp = await fetch(`${REMOTE_DRAWS_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+      const incoming = await resp.json();
+      const result = Core.mergeDraws(state.localPayload || state.draws, incoming);
+
+      const notes = [];
+      if (result.conflicts.length > 0) {
+        const ids = result.conflicts.map(c => c.id).join(', ');
+        notes.push(`发现 ${result.conflicts.length} 期号码冲突（已跳过不覆盖：${ids}）`);
+      }
+      if (result.skippedGaps.length > 0) {
+        notes.push(`检测到 ${result.skippedGaps.length} 期不连续数据（已跳过未写入：${result.skippedGaps.slice(0, 5).join(', ')}）`);
+      }
+
+      if (result.changed) {
+        state.localPayload = result.payload;
+        state.draws = Core.normalizeDraws(result.payload);
+        const derived = Core.deriveZodiacMap(state.draws);
+        state.yearZodiac = derived.yearZodiac;
+        state.zodiacMap = derived.map;
+        renderMeta();
+        recomputeAll();
+        renderResults();
+        if (!el('panel-lag').classList.contains('hidden')) {
+          renderLag();
+        }
+        status.style.color = result.conflicts.length > 0 || result.skippedGaps.length > 0 ? 'var(--warn-text)' : 'var(--ok)';
+        status.textContent = `已同步新增 ${result.added.length} 期（截至 ${result.payload.latestId}）` + (notes.length ? `；${notes.join('；')}` : '');
+      } else if (notes.length > 0) {
+        status.style.color = 'var(--warn-text)';
+        status.textContent = `继续使用本地数据：${notes.join('；')}`;
+      } else {
+        status.style.color = 'var(--ok)';
+        status.textContent = `已是最新数据（截至 ${result.payload.latestId}，无新增期）。`;
+      }
+    } catch (err) {
+      status.style.color = 'var(--danger)';
+      status.textContent = `同步失败（继续使用本地数据）：${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '一键同步最新开奖';
+    }
+  }
+
   async function init() {
     bindEvents();
+    const syncBtn = el('btn-sync-now');
+    if (syncBtn) syncBtn.addEventListener('click', syncFromRemote);
     try {
-      const resp = await fetch('data/draws.json');
+      const resp = await fetch(`data/draws.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
+      state.localPayload = data;
       state.draws = Core.normalizeDraws(data);
       const derived = Core.deriveZodiacMap(state.draws);
       state.yearZodiac = derived.yearZodiac;
