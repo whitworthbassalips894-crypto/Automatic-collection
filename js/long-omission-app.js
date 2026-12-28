@@ -2,8 +2,10 @@
   'use strict';
 
   const Core = window.LongOmissionCore;
-
   const REMOTE_DRAWS_URL = 'https://whitworthbassalips894-crypto.github.io/Number-selection-tool/data/draws.json';
+
+  const RED_SET = new Set(Core.WAVE_COLORS['红波']);
+  const BLUE_SET = new Set(Core.WAVE_COLORS['蓝波']);
 
   const state = {
     localPayload: null,
@@ -28,6 +30,17 @@
       .replace(/"/g, '&quot;');
   }
 
+  function ballColorClass(n) {
+    if (RED_SET.has(n)) return 'red';
+    if (BLUE_SET.has(n)) return 'blue';
+    return 'green';
+  }
+
+  function renderBall(n, sizeClass) {
+    const cls = ballColorClass(Number(n));
+    return `<span class="ball ${cls} ${sizeClass || ''}">${Core.pad2(n)}</span>`;
+  }
+
   function fmtPct(p, digits) {
     if (!Number.isFinite(p)) return '-';
     const d = digits === undefined ? 3 : digits;
@@ -47,24 +60,23 @@
     return '约 1 in ' + x.toFixed(1);
   }
 
+  function setSyncPill(stateClass, text) {
+    const pill = el('sync-status');
+    pill.className = 'sync-pill ' + stateClass;
+    pill.textContent = text;
+  }
+
   function recomputeAll() {
     if (!state.draws.length) {
       state.allResults = [];
       return;
     }
-
     const singles = Core.buildSingleNumberGroups();
     const atomics = Core.buildAtomicGroups(state.zodiacMap);
     const pairwise = Core.buildPairwiseGroups(atomics, { minIntersection: 2, maxUnion: 30 });
     const dynamicGroup = Core.buildDynamicTopOmittedGroup(state.draws, state.dynamicN);
 
-    const groups = [
-      ...singles,
-      ...atomics,
-      ...pairwise,
-      dynamicGroup,
-      ...state.customGroups
-    ];
+    const groups = [...singles, ...atomics, ...pairwise, dynamicGroup, ...state.customGroups];
 
     state.allResults = groups
       .map(g => Core.computeGroupStats(state.draws, g))
@@ -77,20 +89,73 @@
 
   function renderMeta() {
     const meta = el('data-meta');
+    const row = el('latest-draw-row');
+    const banner = el('stale-banner');
+
     if (!state.draws.length) {
-      meta.innerHTML = '<span>未读取到有效开奖数据。</span>';
+      meta.innerHTML = '未读取到有效开奖数据。';
+      row.innerHTML = '<span class="latest-label">上期开奖：—</span>';
+      banner.classList.add('hidden');
       return;
     }
-    const first = state.draws[0];
+
     const latest = state.draws[state.draws.length - 1];
+    const normals = Core.getNormalNumbers(latest);
     const sp = Core.getSpecialNumber(latest);
-    const spZ = Core.getSpecialZodiac(latest) || '-';
-    meta.innerHTML = `
-      <span>数据截至：<strong>${escapeHtml(Core.getIssueId(latest))}</strong>（${escapeHtml(latest.date || '')}）</span>
-      <span>范围：<strong>${escapeHtml(Core.getIssueId(first))}</strong> ~ <strong>${escapeHtml(Core.getIssueId(latest))}</strong>（共 <strong>${state.draws.length}</strong> 期）</span>
-      <span>最新特码：<strong>${Core.pad2(sp)}</strong> (${escapeHtml(spZ)})</span>
-      <span>生肖年：<strong>${escapeHtml(state.yearZodiac || '-')}年</strong></span>
+    const spZ = Core.getSpecialZodiac(latest) || '';
+    const issueId = Core.getIssueId(latest);
+
+    meta.innerHTML = `数据截至 <strong>${escapeHtml(issueId)}</strong>（<strong>${escapeHtml(latest.date || '')}</strong>）· 共 <strong>${state.draws.length}</strong> 期 · ${escapeHtml(state.yearZodiac || '-')}年`;
+
+    const normalBalls = normals.map(n => renderBall(n)).join('');
+    const specialBall = `
+      <span class="ball-special-wrap">
+        ${renderBall(sp)}
+        <span class="ball-special-tag">特${spZ ? '·' + escapeHtml(spZ) : ''}</span>
+      </span>
     `;
+    row.innerHTML = `<span class="latest-label">上期开奖 (${escapeHtml(issueId)})：</span>${normalBalls}<span class="plus-sep">+</span>${specialBall}`;
+
+    // Stale data check
+    if (latest.date) {
+      const latestMs = Date.parse(latest.date + 'T00:00:00Z');
+      const now = new Date();
+      const todayUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const diffDays = Math.floor((todayUtcMs - latestMs) / 86400000);
+      if (Number.isFinite(diffDays) && diffDays >= 2) {
+        banner.textContent = `⚠ 数据已 ${diffDays} 天未更新（截至 ${latest.date}），可点击右上角“一键同步最新开奖”。`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
+  function renderKpis() {
+    const totalSearched = state.allResults.length;
+    const rareItems = state.allResults.filter(x => x.isRare99);
+    const top = state.allResults[0] || null;
+
+    el('kpi-rare-count').textContent = `${rareItems.length} 个`;
+    el('kpi-total-searched').textContent = `共搜索 ${totalSearched} 个组合`;
+
+    if (top) {
+      el('kpi-top-name').textContent = top.name;
+      el('kpi-top-prob').textContent = `回望概率 ${fmtPct(top.rareProb, top.rareProb < 0.001 ? 3 : 2)}（${fmtOneInX(top.oneInX)}）`;
+      el('kpi-top-omit').textContent = `${top.currentOmission} 期`;
+      el('kpi-top-last').textContent = top.lastHit ? `上次 ${top.lastHit.issue}（${Core.pad2(top.lastHit.special)}）` : '范围内未命中';
+      el('kpi-top-remain').textContent = top.isRare99 ? '已达标' : `${top.remainingToThreshold} 期`;
+      el('kpi-top-next').textContent = `下期命中率仍是 ${top.k}/49（${fmtPct(top.hitProb, 1)}）`;
+    } else {
+      el('kpi-top-name').textContent = '-';
+      el('kpi-top-prob').textContent = '-';
+      el('kpi-top-omit').textContent = '-';
+      el('kpi-top-last').textContent = '-';
+      el('kpi-top-remain').textContent = '-';
+      el('kpi-top-next').textContent = '-';
+    }
   }
 
   function getFilteredResults() {
@@ -99,11 +164,11 @@
     const kMinRaw = el('filter-k-min').value.trim();
     const kMaxRaw = el('filter-k-max').value.trim();
     const query = el('search-text').value.trim().toLowerCase();
+    const sortBy = el('sort-by').value;
 
     const kMin = kMinRaw ? Number(kMinRaw) : null;
     const kMax = kMaxRaw ? Number(kMaxRaw) : null;
 
-    const sortBy = el('sort-by').value;
     const filtered = state.allResults.filter(item => {
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
       if (rareFilter === 'rare' && !item.isRare99) return false;
@@ -133,152 +198,147 @@
     return filtered;
   }
 
+  function renderStatusBadge(item) {
+    if (item.isRare99) {
+      return '<span class="badge badge-rare">&lt;1% 达标</span>';
+    }
+    if (item.rareProb < 0.05) {
+      return `<span class="badge badge-near">差 ${item.remainingToThreshold} 期</span>`;
+    }
+    return `<span class="badge badge-normal">差 ${item.remainingToThreshold} 期</span>`;
+  }
+
   function renderResults() {
+    renderKpis();
     const totalSearched = state.allResults.length;
     const totalRare = state.allResults.filter(x => x.isRare99).length;
     const filtered = getFilteredResults();
 
     el('summary-strip').innerHTML = `
-      <span>本次共搜索 <strong>${totalSearched}</strong> 个组合，其中 <span class="count-rare">${totalRare}</span> 个达到 &lt;1% 罕见水平（当前筛选显示 <strong>${filtered.length}</strong> 个）。</span>
-      <span>排序：回望罕见概率 ↑</span>
+      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个达到 &lt;1%（当前显示 <strong>${filtered.length}</strong> 条）</span>
+      <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与命中时间线</span>
     `;
 
-    const listEl = el('result-list');
+    const tbody = el('result-tbody');
     if (!filtered.length) {
-      listEl.innerHTML = '<div class="card empty-state">当前筛选条件下没有匹配的组合。</div>';
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">当前筛选条件下没有匹配的组合。</td></tr>';
       return;
     }
 
     const displayItems = filtered.slice(0, 120);
-    const html = displayItems.map(item => {
-      const numsText = item.numbers.map(Core.pad2).join('、');
+    tbody.innerHTML = displayItems.map(item => {
+      const pctBar = item.thresholdOmission > 0
+        ? Math.min(100, Math.round((item.currentOmission / item.thresholdOmission) * 100))
+        : 0;
       const lastHitText = item.lastHit
-        ? `${escapeHtml(item.lastHit.issue)}（${escapeHtml(item.lastHit.date || '')}，特码 ${Core.pad2(item.lastHit.special)}）`
-        : '数据范围内未命中';
-      const rareBadge = item.isRare99
-        ? '<span class="badge badge-rare">达到 99% 罕见水平</span>'
-        : `<span class="badge badge-near">差 ${item.remainingToThreshold} 期达标</span>`;
+        ? `<strong>${escapeHtml(item.lastHit.issue)}</strong><span class="sub-human">${escapeHtml(item.lastHit.date || '')} · 特码 ${Core.pad2(item.lastHit.special)}</span>`
+        : '<span style="color:var(--muted);">范围内未命中</span>';
 
-      const gap = item.gapStats;
       return `
-        <article class="result-item ${item.isRare99 ? 'is-rare' : ''}" data-id="${escapeHtml(item.id)}">
-          <div class="item-top">
-            <div class="item-title">${escapeHtml(item.name)}</div>
-            <div class="badges">
-              <span class="badge badge-type">${escapeHtml(item.typeLabel)}</span>
-              <span class="badge">${item.k} 码</span>
-              ${rareBadge}
+        <tr class="${item.isRare99 ? 'is-rare' : ''}" data-id="${escapeHtml(item.id)}" tabindex="0">
+          <td>
+            <span class="row-name">${escapeHtml(item.name)}</span>
+            <span class="badge badge-type">${escapeHtml(item.typeLabel)}</span>
+            <div class="row-meta">理论均值 ${fmtNum(item.theoreticalMean)} 期 · 历史最长 ${item.gapStats.max ?? '-'} 期</div>
+          </td>
+          <td class="num">${item.k}</td>
+          <td class="num omit-cell">
+            <strong>${item.currentOmission}</strong> 期
+            <div class="progress-track" title="达标阈值 ${item.thresholdOmission} 期">
+              <div class="progress-fill ${item.isRare99 ? 'is-rare' : ''}" style="width:${pctBar}%"></div>
             </div>
-          </div>
-          <div class="numbers-line">${numsText}</div>
-          <div class="metrics-grid">
-            <div class="metric">
-              <div class="metric-label">当前遗漏</div>
-              <div class="metric-value ${item.isRare99 ? 'rare-text' : ''}">${item.currentOmission} 期</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">回望罕见概率</div>
-              <div class="metric-value ${item.isRare99 ? 'rare-text' : ''}">${fmtPct(item.rareProb, item.rareProb < 0.001 ? 3 : 2)}</div>
-              <div class="metric-label">${fmtOneInX(item.oneInX)}</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">每期命中概率</div>
-              <div class="metric-value">${item.k}/49 (${fmtPct(item.hitProb, 1)})</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">1% 阈值期数</div>
-              <div class="metric-value">${item.thresholdOmission} 期</div>
-            </div>
-          </div>
-          <div class="sub-stats">
-            <span>上次命中：<strong>${lastHitText}</strong></span>
-            <span>已完成间隔（共 ${gap.count} 段）：平均 <strong>${fmtNum(gap.mean)}</strong> / 中位 <strong>${fmtNum(gap.median)}</strong> / 最短 <strong>${gap.min ?? '-'}</strong> / 最长 <strong>${gap.max ?? '-'}</strong></span>
-            <span>理论间隔：平均 <strong>${fmtNum(item.theoreticalMean)}</strong> 期 / 中位 <strong>${fmtNum(item.theoreticalMedian)}</strong> 期</span>
-          </div>
-        </article>
+          </td>
+          <td class="num">
+            <strong>${fmtPct(item.rareProb, item.rareProb < 0.001 ? 3 : 2)}</strong>
+            <span class="sub-human">${fmtOneInX(item.oneInX)}</span>
+          </td>
+          <td class="num">
+            ${fmtPct(item.hitProb, 1)}
+            <span class="sub-human">${item.k}/49</span>
+          </td>
+          <td>${renderStatusBadge(item)}</td>
+          <td>${lastHitText}</td>
+        </tr>
       `;
     }).join('');
 
-    const moreHint = filtered.length > displayItems.length
-      ? `<div class="card empty-state">已显示最罕见的前 ${displayItems.length} 条（共 ${filtered.length} 条），请使用类型或关键词进一步筛选。</div>`
-      : '';
-
-    listEl.innerHTML = html + moreHint;
-
-    listEl.querySelectorAll('.result-item').forEach(node => {
-      node.addEventListener('click', () => {
-        const id = node.getAttribute('data-id');
-        const found = state.allResults.find(r => r.id === id);
+    tbody.querySelectorAll('tr[data-id]').forEach(row => {
+      const handler = () => {
+        const found = state.allResults.find(r => r.id === row.getAttribute('data-id'));
         if (found) openModal(found);
+      };
+      row.addEventListener('click', handler);
+      row.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handler();
+        }
       });
     });
   }
 
   function openModal(item) {
     el('modal-title').textContent = `${item.name}（${item.k} 码）`;
-    const numsText = item.numbers.map(Core.pad2).join('、');
+    const ballsHtml = item.numbers.map(n => renderBall(n, 'sm')).join('');
     const gap = item.gapStats;
     const lcg = item.lastCompletedGap;
 
     const lcgHtml = lcg
-      ? `<p style="margin:0;">起始命中：<strong>${escapeHtml(lcg.startIssue)}</strong>（特码 ${Core.pad2(lcg.startSpecial)}） → 结束命中：<strong>${escapeHtml(lcg.endIssue)}</strong>（${escapeHtml(lcg.endDate || '')}，特码 ${Core.pad2(lcg.endSpecial)}），中间空窗 <strong>${lcg.gapLength}</strong> 期。</p>`
-      : '<p style="margin:0;color:var(--muted);">当前数据范围内不足 2 次命中，暂无完整空窗。</p>';
+      ? `<ul class="timeline">
+          <li class="gap-item"><strong>起始命中</strong> ${escapeHtml(lcg.startIssue)} ${renderBall(lcg.startSpecial, 'sm')}</li>
+          <li class="gap-item">中间空窗 <strong>${lcg.gapLength} 期</strong></li>
+          <li class="gap-item"><strong>结束命中</strong> ${escapeHtml(lcg.endIssue)}（${escapeHtml(lcg.endDate || '')}） ${renderBall(lcg.endSpecial, 'sm')}</li>
+        </ul>`
+      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">当前数据范围内不足 2 次命中，暂无完整空窗。</p>';
 
-    const hitsRows = item.recentHits.length
-      ? item.recentHits.map(h => `
-          <tr>
-            <td>${escapeHtml(h.issue)}</td>
-            <td>${escapeHtml(h.date || '-')}</td>
-            <td><strong>${Core.pad2(h.special)}</strong></td>
-            <td>${escapeHtml(h.zodiac || '-')}</td>
-          </tr>
-        `).join('')
-      : '<tr><td colspan="4" style="color:var(--muted);">暂无命中记录</td></tr>';
+    const hitsHtml = item.recentHits.length
+      ? `<ul class="timeline">${item.recentHits.map(h => `
+          <li>
+            <strong>${escapeHtml(h.issue)}</strong>
+            <span style="color:var(--muted);">${escapeHtml(h.date || '')}</span>
+            ${renderBall(h.special, 'sm')}
+            <span style="color:var(--muted);font-size:0.78rem;">${escapeHtml(h.zodiac || '')}</span>
+          </li>
+        `).join('')}</ul>`
+      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">暂无命中记录</p>';
 
     el('modal-body').innerHTML = `
-      <div class="numbers-line">${numsText}</div>
-      <div class="metrics-grid">
-        <div class="metric">
-          <div class="metric-label">当前遗漏</div>
-          <div class="metric-value ${item.isRare99 ? 'rare-text' : ''}">${item.currentOmission} 期</div>
+      <div class="detail-section" style="margin-top:0;padding-top:0;border-top:none;">
+        <h4>包含号码</h4>
+        <div class="ball-grid">${ballsHtml}</div>
+      </div>
+
+      <div class="kpi-grid" style="margin-top:12px;margin-bottom:0;">
+        <div class="kpi-card">
+          <div class="kpi-label">当前遗漏</div>
+          <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}">${item.currentOmission}</div>
+          <div class="kpi-sub">阈值 ${item.thresholdOmission} 期</div>
         </div>
-        <div class="metric">
-          <div class="metric-label">回望罕见概率</div>
-          <div class="metric-value ${item.isRare99 ? 'rare-text' : ''}">${fmtPct(item.rareProb, 4)}</div>
-          <div class="metric-label">${fmtOneInX(item.oneInX)}</div>
+        <div class="kpi-card">
+          <div class="kpi-label">回望罕见概率</div>
+          <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}" style="font-size:1.05rem;">${fmtPct(item.rareProb, 3)}</div>
+          <div class="kpi-sub">${fmtOneInX(item.oneInX)}</div>
         </div>
-        <div class="metric">
-          <div class="metric-label">达标阈值</div>
-          <div class="metric-value">${item.thresholdOmission} 期</div>
+        <div class="kpi-card">
+          <div class="kpi-label">下期命中率</div>
+          <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
+          <div class="kpi-sub">${item.k}/49（不变）</div>
         </div>
-        <div class="metric">
-          <div class="metric-label">距达标</div>
-          <div class="metric-value">${item.isRare99 ? '已达标' : '差 ' + item.remainingToThreshold + ' 期'}</div>
+        <div class="kpi-card">
+          <div class="kpi-label">已完成空窗</div>
+          <div class="kpi-value" style="font-size:1.05rem;">${fmtNum(gap.mean)}</div>
+          <div class="kpi-sub">中位 ${fmtNum(gap.median)} · 最长 ${gap.max ?? '-'}</div>
         </div>
       </div>
 
       <div class="detail-section">
-        <h4>最近一次完整空窗</h4>
+        <h4>最近一次完整空窗（不含当前未结束段）</h4>
         ${lcgHtml}
       </div>
 
       <div class="detail-section">
-        <h4>历史已完成间隔 vs 理论间隔</h4>
-        <p style="margin:0;">
-          已完成段数：<strong>${gap.count}</strong>（不含当前未结束空窗）<br />
-          平均 <strong>${fmtNum(gap.mean)}</strong> 期 / 中位数 <strong>${fmtNum(gap.median)}</strong> 期 / 最短 <strong>${gap.min ?? '-'}</strong> 期 / 最长 <strong>${gap.max ?? '-'}</strong> 期<br />
-          理论平均 <strong>${fmtNum(item.theoreticalMean)}</strong> 期 / 理论中位数 <strong>${fmtNum(item.theoreticalMedian)}</strong> 期
-        </p>
-      </div>
-
-      <div class="detail-section">
-        <h4>最近命中记录</h4>
-        <table class="hit-table">
-          <thead>
-            <tr><th>期号</th><th>日期</th><th>特码</th><th>生肖</th></tr>
-          </thead>
-          <tbody>${hitsRows}</tbody>
-        </table>
+        <h4>最近 5 次命中时间线</h4>
+        ${hitsHtml}
       </div>
     `;
 
@@ -293,57 +353,51 @@
     const res = Core.computeLagFlatMatch(state.draws, state.lag);
     const box = el('lag-result');
     const gap = res.gapStats;
-    const lastText = res.lastHit
-      ? `${escapeHtml(res.lastHit.issue)}（${escapeHtml(res.lastHit.date || '')}，特码 ${Core.pad2(res.lastHit.special)} 命中 ${escapeHtml(res.lastHit.sourceIssue)} 平码）`
-      : '暂无命中记录';
-
-    const rows = res.recentHits.length
-      ? res.recentHits.map(h => `
-          <tr>
-            <td>${escapeHtml(h.issue)}</td>
-            <td>${escapeHtml(h.date || '-')}</td>
-            <td><strong>${Core.pad2(h.special)}</strong></td>
-            <td>${escapeHtml(h.sourceIssue)}</td>
-          </tr>
-        `).join('')
-      : '<tr><td colspan="4" style="color:var(--muted);">当前数据范围内暂无命中记录</td></tr>';
+    const hitsHtml = res.recentHits.length
+      ? `<ul class="timeline">${res.recentHits.map(h => `
+          <li>
+            <strong>${escapeHtml(h.issue)}</strong>
+            <span style="color:var(--muted);">${escapeHtml(h.date || '')}</span>
+            ${renderBall(h.special, 'sm')}
+            <span style="color:var(--muted);font-size:0.78rem;">命中前 ${res.lag} 期（${escapeHtml(h.sourceIssue)}）平码</span>
+          </li>
+        `).join('')}</ul>`
+      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">暂无命中记录</p>';
 
     box.innerHTML = `
-      <div class="card">
-        <h2>刚好前 ${res.lag} 期平码 · 统计结果</h2>
-        <div class="metrics-grid">
-          <div class="metric">
-            <div class="metric-label">当前连续未发生</div>
-            <div class="metric-value">${res.currentOmission} 期</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label">有效对比期数</div>
-            <div class="metric-value">${res.eligibleDraws} 期</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label">历史发生频率</div>
-            <div class="metric-value">${res.hitCount} 次 (${fmtPct(res.hitRate, 2)})</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label">理论参考</div>
-            <div class="metric-value">6/49 (12.24%)</div>
-          </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">当前连续未发生</div>
+          <div class="kpi-value">${res.currentOmission} 期</div>
+          <div class="kpi-sub">有效对比 ${res.eligibleDraws} 期</div>
         </div>
-        <div class="sub-stats">
-          <span>上次发生：<strong>${lastText}</strong></span>
-          <span>间隔统计（${gap.count} 段）：平均 <strong>${fmtNum(gap.mean)}</strong> / 中位 <strong>${fmtNum(gap.median)}</strong> / 最长 <strong>${gap.max ?? '-'}</strong></span>
+        <div class="kpi-card">
+          <div class="kpi-label">历史发生频率</div>
+          <div class="kpi-value" style="font-size:1.1rem;">${fmtPct(res.hitRate, 2)}</div>
+          <div class="kpi-sub">共命中 ${res.hitCount} 次</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">间隔平均 / 中位</div>
+          <div class="kpi-value" style="font-size:1.1rem;">${fmtNum(gap.mean)} / ${fmtNum(gap.median)}</div>
+          <div class="kpi-sub">共 ${gap.count} 段间隔</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">历史最长间隔</div>
+          <div class="kpi-value">${gap.max ?? '-'} 期</div>
+          <div class="kpi-sub">理论参考 6/49 (12.2%)</div>
         </div>
       </div>
       <div class="card">
-        <h2>最近命中记录</h2>
-        <table class="hit-table">
-          <thead>
-            <tr><th>目标期</th><th>日期</th><th>特码</th><th>来源期（前 ${res.lag} 期）</th></tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
+        <h2>刚好前 ${res.lag} 期平码 · 最近命中时间线</h2>
+        ${hitsHtml}
       </div>
     `;
+  }
+
+  function syncSegButtons(typeValue) {
+    el('type-seg').querySelectorAll('.seg-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-type') === typeValue);
+    });
   }
 
   function bindEvents() {
@@ -362,7 +416,21 @@
       renderLag();
     });
 
-    ['filter-type', 'filter-rare', 'sort-by', 'filter-k-min', 'filter-k-max', 'search-text'].forEach(id => {
+    el('type-seg').querySelectorAll('.seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.getAttribute('data-type');
+        el('filter-type').value = t;
+        syncSegButtons(t);
+        renderResults();
+      });
+    });
+
+    el('filter-type').addEventListener('change', () => {
+      syncSegButtons(el('filter-type').value);
+      renderResults();
+    });
+
+    ['filter-rare', 'sort-by', 'filter-k-min', 'filter-k-max', 'search-text'].forEach(id => {
       el(id).addEventListener('input', renderResults);
       el(id).addEventListener('change', renderResults);
     });
@@ -387,6 +455,7 @@
       }
       el('custom-input').value = '';
       el('filter-type').value = 'custom';
+      syncSegButtons('custom');
       recomputeAll();
       renderResults();
     });
@@ -413,6 +482,11 @@
     el('detail-modal').addEventListener('click', evt => {
       if (evt.target === el('detail-modal')) closeModal();
     });
+    document.addEventListener('keydown', evt => {
+      if (evt.key === 'Escape' && !el('detail-modal').classList.contains('hidden')) {
+        closeModal();
+      }
+    });
   }
 
   function updateLagPills() {
@@ -423,25 +497,22 @@
 
   async function syncFromRemote() {
     const btn = el('btn-sync-now');
-    const status = el('sync-status');
     btn.disabled = true;
     btn.textContent = '同步中...';
-    status.style.color = 'var(--muted)';
-    status.textContent = '正在从 Number-selection-tool 拉取最新开奖数据...';
+    setSyncPill('state-syncing', '正在同步...');
 
     try {
       const resp = await fetch(`${REMOTE_DRAWS_URL}?t=${Date.now()}`, { cache: 'no-store' });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const incoming = await resp.json();
       const result = Core.mergeDraws(state.localPayload || state.draws, incoming);
 
       const notes = [];
       if (result.conflicts.length > 0) {
-        const ids = result.conflicts.map(c => c.id).join(', ');
-        notes.push(`发现 ${result.conflicts.length} 期号码冲突（已跳过不覆盖：${ids}）`);
+        notes.push(`冲突 ${result.conflicts.length} 期已跳过`);
       }
       if (result.skippedGaps.length > 0) {
-        notes.push(`检测到 ${result.skippedGaps.length} 期不连续数据（已跳过未写入：${result.skippedGaps.slice(0, 5).join(', ')}）`);
+        notes.push(`缺口 ${result.skippedGaps.length} 期已跳过`);
       }
 
       if (result.changed) {
@@ -453,21 +524,15 @@
         renderMeta();
         recomputeAll();
         renderResults();
-        if (!el('panel-lag').classList.contains('hidden')) {
-          renderLag();
-        }
-        status.style.color = result.conflicts.length > 0 || result.skippedGaps.length > 0 ? 'var(--warn-text)' : 'var(--ok)';
-        status.textContent = `已同步新增 ${result.added.length} 期（截至 ${result.payload.latestId}）` + (notes.length ? `；${notes.join('；')}` : '');
+        if (!el('panel-lag').classList.contains('hidden')) renderLag();
+        setSyncPill(notes.length ? 'state-warn' : 'state-ok', `已新增 ${result.added.length} 期` + (notes.length ? `（${notes.join('，')}）` : ''));
       } else if (notes.length > 0) {
-        status.style.color = 'var(--warn-text)';
-        status.textContent = `继续使用本地数据：${notes.join('；')}`;
+        setSyncPill('state-warn', `保留本地（${notes.join('，')}）`);
       } else {
-        status.style.color = 'var(--ok)';
-        status.textContent = `已是最新数据（截至 ${result.payload.latestId}，无新增期）。`;
+        setSyncPill('state-idle', `已是最新（${result.payload.latestId}）`);
       }
     } catch (err) {
-      status.style.color = 'var(--danger)';
-      status.textContent = `同步失败（继续使用本地数据）：${err.message}`;
+      setSyncPill('state-error', `同步失败：${err.message}`);
     } finally {
       btn.disabled = false;
       btn.textContent = '一键同步最新开奖';
@@ -476,8 +541,7 @@
 
   async function init() {
     bindEvents();
-    const syncBtn = el('btn-sync-now');
-    if (syncBtn) syncBtn.addEventListener('click', syncFromRemote);
+    el('btn-sync-now').addEventListener('click', syncFromRemote);
     try {
       const resp = await fetch(`data/draws.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -491,8 +555,8 @@
       recomputeAll();
       renderResults();
     } catch (err) {
-      el('data-meta').innerHTML = `<span style="color:var(--danger);">读取 <code>data/draws.json</code> 失败：${escapeHtml(err.message)}</span>`;
-      el('result-list').innerHTML = '<div class="card empty-state">请通过本地 HTTP 服务打开本页面以读取 data/draws.json。</div>';
+      el('data-meta').innerHTML = `<span style="color:var(--danger);">读取 data/draws.json 失败：${escapeHtml(err.message)}</span>`;
+      el('result-tbody').innerHTML = '<tr><td colspan="7" class="empty-state">请通过本地 HTTP 服务打开本页面。</td></tr>';
     }
   }
 
