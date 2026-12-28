@@ -15,7 +15,7 @@
     customGroups: [],
     allResults: [],
     dynamicN: 7,
-    lag: 11
+    lag: 1
   };
 
   function el(id) {
@@ -531,7 +531,7 @@
     });
 
     el('btn-calc-lag').addEventListener('click', () => {
-      const v = Math.max(1, Math.min(30, Number(el('lag-input').value) || 11));
+      const v = Math.max(1, Math.min(5, Number(el('lag-input').value) || 1));
       el('lag-input').value = v;
       state.lag = v;
       updateLagPills();
