@@ -144,3 +144,37 @@ test('mergeDraws: appends contiguous new draws, dedups, rejects gaps & conflicts
   const kept361 = res.payload.draws.find(d => d.id === '2026-361');
   assert.equal(kept361.special, 30);
 });
+
+test('assessObservability: classifies meaningful, descriptive-only, and selection-effect properly', () => {
+  // 1) 尾数9 ongoing 76-period rare gap -> meaningful
+  const tail9 = { id: 'tail-9', name: '尾数9', type: 'tail', numbers: [9, 19, 29, 39, 49] };
+  const sTail9 = Core.computeGroupStats(draws, tail9);
+  const obsTail9 = Core.assessObservability(tail9, sTail9);
+  assert.equal(obsTail9.level, 'meaningful');
+
+  // 2) 3字头 just ended 42-period rare gap (current omission = 0) -> STILL meaningful
+  const head3 = { id: 'head-3', name: '3字头 (30-39)', type: 'head', numbers: [30, 31, 32, 33, 34, 35, 36, 37, 38, 39] };
+  const sHead3 = Core.computeGroupStats(draws, head3);
+  assert.equal(sHead3.currentOmission, 0);
+  const obsHead3 = Core.assessObservability(head3, sHead3);
+  assert.equal(obsHead3.level, 'meaningful');
+  assert.ok(obsHead3.reason.includes('42'));
+
+  // 3) 动态Top7 -> selection-effect
+  const dyn7 = Core.buildDynamicTopOmittedGroup(draws, 7);
+  const sDyn7 = Core.computeGroupStats(draws, dyn7);
+  const obsDyn7 = Core.assessObservability(dyn7, sDyn7);
+  assert.equal(obsDyn7.level, 'selection-effect');
+
+  // 4) Pairwise union -> selection-effect
+  const unionGroup = { id: 'union-t9-r', name: '尾数9 ∪ 生肖鼠', type: 'union', numbers: [7, 9, 19, 29, 31, 39, 43, 49] };
+  const sUnion = Core.computeGroupStats(draws, unionGroup);
+  const obsUnion = Core.assessObservability(unionGroup, sUnion);
+  assert.equal(obsUnion.level, 'selection-effect');
+
+  // 5) L=11 preset lag -> meaningful with non-predictive note
+  const lag11 = Core.computeLagFlatMatch(draws, 11);
+  const obsLag11 = Core.assessObservability({ type: 'lag', lag: 11 }, lag11);
+  assert.equal(obsLag11.level, 'meaningful');
+  assert.ok(obsLag11.reason.includes('不预测'));
+});

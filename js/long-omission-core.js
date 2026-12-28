@@ -651,6 +651,84 @@
     return { payload, added, skippedGaps, conflicts, duplicatesRemoved, changed };
   }
 
+  /**
+   * Classify a candidate group's statistical observability to distinguish
+   * predefined fixed groups from post-hoc selection effects.
+   */
+  function assessObservability(candidate, stats) {
+    const type = (candidate && candidate.type) || (stats && stats.type) || '';
+    const k = stats && Number.isFinite(stats.k) ? stats.k : ((candidate && Array.isArray(candidate.numbers)) ? candidate.numbers.length : 0);
+    const currentOmission = stats && Number.isFinite(stats.currentOmission) ? stats.currentOmission : 0;
+    const isRare99 = Boolean(stats && stats.isRare99);
+
+    if (type === 'dynamic') {
+      return {
+        level: 'selection-effect',
+        badge: '选择效应',
+        reason: '动态最久 Top N 是按当前遗漏事后挑出来的组合，必然显得罕见；仅作观察名单，无统计信号，没有预测意义。'
+      };
+    }
+
+    if (type === 'union' || type === 'intersection') {
+      return {
+        level: 'selection-effect',
+        badge: '选择效应',
+        reason: '两两并集/交集属于大量组合搜索后的事后筛选结果，存在多重比较效应；筛出的只是搜索结果，无统计信号意义。'
+      };
+    }
+
+    if (type === 'lag') {
+      const lag = candidate && Number(candidate.lag);
+      if (lag === 10 || lag === 11) {
+        return {
+          level: 'meaningful',
+          badge: '值得观察',
+          reason: `L=${lag} 是事先限定的少数预设模式，可作为“可观察的模式空窗”记录；但仍不预测下期结果。`
+        };
+      }
+      return {
+        level: 'descriptive-only',
+        badge: '仅供参考',
+        reason: '非预设的刚好前 L 期平码模式，仅供历史描述观察，不构成预测信号。'
+      };
+    }
+
+    const predefinedTypes = new Set(['head', 'tail', 'zodiac', 'color', 'parity', 'size', 'single']);
+    if (predefinedTypes.has(type)) {
+      if (isRare99) {
+        return {
+          level: 'meaningful',
+          badge: '值得观察',
+          reason: '这是预先定义的固定分组，当前遗漏达到回望罕见概率 <1%（历史上少见），属正在发生的罕见空窗，仍在继续；仅供记录观察，下期概率不变。'
+        };
+      }
+      const lcg = stats && stats.lastCompletedGap;
+      if (lcg && k > 0 && k < TOTAL_NUMBERS && Number.isFinite(lcg.gapLength)) {
+        const lcgRareProb = Math.pow(1 - k / TOTAL_NUMBERS, lcg.gapLength);
+        if (lcgRareProb < 0.01) {
+          return {
+            level: 'meaningful',
+            badge: '值得观察',
+            reason: `这是预先定义的固定分组，最近一次已完成空窗 ${lcg.gapLength} 期（${lcg.startIssue} → ${lcg.endIssue}）达到回望罕见概率 <1%（约 ${(lcgRareProb * 100).toFixed(4)}%），即使当前遗漏已归 ${currentOmission}，仍保留为真实历史罕见事件。`
+          };
+        }
+      }
+      return {
+        level: 'descriptive-only',
+        badge: '仅供参考',
+        reason: type === 'single'
+          ? '这是预先定义的单个号码，当前未达回望罕见概率 <1%；注意最冷单号榜属于 49 个号码里事后挑最久的，下期命中率仍为 1/49。'
+          : '这是预先定义的固定分组，当前遗漏处于正常随机波动范围内，仅供观察记录。'
+      };
+    }
+
+    return {
+      level: 'descriptive-only',
+      badge: '仅供参考',
+      reason: '自定义组合仅作观察记录，不构成统计预测信号。'
+    };
+  }
+
   return {
     TOTAL_NUMBERS,
     ZODIAC_ORDER,
@@ -677,6 +755,7 @@
     computeLagFlatMatch,
     parseIssueKey,
     isNextPeriod,
-    mergeDraws
+    mergeDraws,
+    assessObservability
   };
 });
