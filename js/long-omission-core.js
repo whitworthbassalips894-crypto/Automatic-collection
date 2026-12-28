@@ -1,0 +1,529 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.LongOmissionCore = factory();
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function () {
+  'use strict';
+
+  const TOTAL_NUMBERS = 49;
+  const ZODIAC_ORDER = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪'];
+
+  // Lunar New Year dates (Gregorian) and corresponding year zodiac for 2020-2028
+  const LUNAR_YEAR_TABLE = [
+    { year: 2020, cny: '2020-01-25', zodiac: '鼠' },
+    { year: 2021, cny: '2021-02-12', zodiac: '牛' },
+    { year: 2022, cny: '2022-02-01', zodiac: '虎' },
+    { year: 2023, cny: '2023-01-22', zodiac: '兔' },
+    { year: 2024, cny: '2024-02-10', zodiac: '龙' },
+    { year: 2025, cny: '2025-01-29', zodiac: '蛇' },
+    { year: 2026, cny: '2026-02-17', zodiac: '马' },
+    { year: 2027, cny: '2027-02-06', zodiac: '羊' },
+    { year: 2028, cny: '2028-01-26', zodiac: '猴' }
+  ];
+
+  const WAVE_COLORS = {
+    '红波': [1, 2, 7, 8, 12, 13, 18, 19, 23, 24, 29, 30, 34, 35, 40, 45, 46],
+    '蓝波': [3, 4, 9, 10, 14, 15, 20, 25, 26, 31, 36, 37, 41, 42, 47, 48],
+    '绿波': [5, 6, 11, 16, 17, 21, 22, 27, 28, 32, 33, 38, 39, 43, 44, 49]
+  };
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function mod12(n) {
+    return ((n % 12) + 12) % 12;
+  }
+
+  function sortUniqueNumbers(nums) {
+    return Array.from(new Set(nums))
+      .map(Number)
+      .filter(n => Number.isInteger(n) && n >= 1 && n <= TOTAL_NUMBERS)
+      .sort((a, b) => a - b);
+  }
+
+  function getIssueId(draw) {
+    return draw ? (draw.id || draw.issue || '') : '';
+  }
+
+  function getSpecialNumber(draw) {
+    if (!draw) return null;
+    if (draw.special !== undefined && draw.special !== null) {
+      return Number(draw.special);
+    }
+    if (Array.isArray(draw.numbers) && draw.numbers.length >= 7) {
+      return Number(draw.numbers[6]);
+    }
+    return null;
+  }
+
+  function getNormalNumbers(draw) {
+    if (!draw) return [];
+    if (Array.isArray(draw.numbers) && draw.numbers.length >= 6) {
+      return draw.numbers.slice(0, 6).map(Number);
+    }
+    if (Array.isArray(draw.normal)) {
+      return draw.normal.slice(0, 6).map(Number);
+    }
+    return [];
+  }
+
+  function getYearZodiacByDate(dateStr) {
+    if (!dateStr || typeof dateStr !== 'string') return null;
+    let chosen = null;
+    for (const entry of LUNAR_YEAR_TABLE) {
+      if (dateStr >= entry.cny) {
+        chosen = entry.zodiac;
+      } else {
+        break;
+      }
+    }
+    return chosen;
+  }
+
+  function getZodiacForNumberInYear(num, yearZodiac) {
+    const yearIdx = ZODIAC_ORDER.indexOf(yearZodiac);
+    if (yearIdx === -1 || !Number.isInteger(num) || num < 1 || num > TOTAL_NUMBERS) return null;
+    return ZODIAC_ORDER[mod12(yearIdx - (num - 1))];
+  }
+
+  function getSpecialZodiac(draw) {
+    if (!draw) return null;
+    if (Array.isArray(draw.zodiacs) && draw.zodiacs.length >= 7) {
+      return draw.zodiacs[6];
+    }
+    if (draw.specialZodiac) return draw.specialZodiac;
+    const sp = getSpecialNumber(draw);
+    const yz = getYearZodiacByDate(draw.date);
+    if (sp !== null && yz) {
+      return getZodiacForNumberInYear(sp, yz);
+    }
+    return null;
+  }
+
+  /**
+   * Normalize draws payload to chronological order (oldest -> newest).
+   */
+  function normalizeDraws(input) {
+    const arr = Array.isArray(input) ? input.slice() : (input && Array.isArray(input.draws) ? input.draws.slice() : []);
+    if (arr.length <= 1) return arr;
+    const firstDate = arr[0].date || '';
+    const lastDate = arr[arr.length - 1].date || '';
+    const firstId = getIssueId(arr[0]);
+    const lastId = getIssueId(arr[arr.length - 1]);
+    if (firstDate > lastDate || (firstDate === lastDate && firstId > lastId)) {
+      arr.reverse();
+    }
+    return arr;
+  }
+
+  /**
+   * Derive current year's zodiac -> numbers mapping from the latest draw.
+   */
+  function deriveZodiacMap(draws) {
+    const list = normalizeDraws(draws);
+    if (list.length === 0) {
+      return { yearZodiac: null, map: {} };
+    }
+    const latest = list[list.length - 1];
+    let refNum = getSpecialNumber(latest);
+    let refZodiac = (Array.isArray(latest.zodiacs) && latest.zodiacs.length >= 7) ? latest.zodiacs[6] : latest.specialZodiac;
+
+    let yearZodiac = null;
+    const refIdx = ZODIAC_ORDER.indexOf(refZodiac);
+    if (Number.isInteger(refNum) && refIdx !== -1) {
+      yearZodiac = ZODIAC_ORDER[mod12(refIdx + (refNum - 1))];
+    } else {
+      yearZodiac = getYearZodiacByDate(latest.date);
+    }
+
+    const yearIdx = ZODIAC_ORDER.indexOf(yearZodiac);
+    if (yearIdx === -1) return { yearZodiac: null, map: {} };
+
+    const map = {};
+    for (const z of ZODIAC_ORDER) map[z] = [];
+    for (let n = 1; n <= TOTAL_NUMBERS; n++) {
+      map[ZODIAC_ORDER[mod12(yearIdx - (n - 1))]].push(n);
+    }
+    return { yearZodiac, map };
+  }
+
+  function computeThresholdOmission(k, alpha) {
+    const a = alpha === undefined ? 0.01 : alpha;
+    if (!Number.isFinite(k) || k <= 0 || k >= TOTAL_NUMBERS) return 0;
+    const missProb = 1 - k / TOTAL_NUMBERS;
+    return Math.ceil(Math.log(a) / Math.log(missProb));
+  }
+
+  function computeMedian(sortedValues) {
+    const len = sortedValues.length;
+    if (len === 0) return null;
+    const mid = Math.floor(len / 2);
+    if (len % 2 === 1) return sortedValues[mid];
+    return (sortedValues[mid - 1] + sortedValues[mid]) / 2;
+  }
+
+  function summarizeGaps(gaps) {
+    if (!Array.isArray(gaps) || gaps.length === 0) {
+      return { count: 0, mean: null, median: null, min: null, max: null };
+    }
+    const sorted = gaps.slice().sort((a, b) => a - b);
+    const sum = sorted.reduce((acc, v) => acc + v, 0);
+    return {
+      count: sorted.length,
+      mean: sum / sorted.length,
+      median: computeMedian(sorted),
+      min: sorted[0],
+      max: sorted[sorted.length - 1]
+    };
+  }
+
+  function buildSingleNumberGroups() {
+    const groups = [];
+    for (let n = 1; n <= TOTAL_NUMBERS; n++) {
+      groups.push({
+        id: 'single-' + pad2(n),
+        name: pad2(n) + '号',
+        type: 'single',
+        typeLabel: '单号',
+        numbers: [n]
+      });
+    }
+    return groups;
+  }
+
+  function buildAtomicGroups(zodiacMap) {
+    const groups = [];
+    const heads = [
+      { id: 'head-0', name: '0字头 (01-09)', numbers: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+      { id: 'head-1', name: '1字头 (10-19)', numbers: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19] },
+      { id: 'head-2', name: '2字头 (20-29)', numbers: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29] },
+      { id: 'head-3', name: '3字头 (30-39)', numbers: [30, 31, 32, 33, 34, 35, 36, 37, 38, 39] },
+      { id: 'head-4', name: '4字头 (40-49)', numbers: [40, 41, 42, 43, 44, 45, 46, 47, 48, 49] }
+    ];
+    for (const h of heads) {
+      groups.push({ id: h.id, name: h.name, type: 'head', typeLabel: '字头', numbers: h.numbers });
+    }
+
+    for (let t = 0; t <= 9; t++) {
+      const nums = [];
+      for (let n = 1; n <= TOTAL_NUMBERS; n++) {
+        if (n % 10 === t) nums.push(n);
+      }
+      groups.push({ id: 'tail-' + t, name: '尾数' + t, type: 'tail', typeLabel: '尾数', numbers: nums });
+    }
+
+    for (const z of ZODIAC_ORDER) {
+      const nums = (zodiacMap && zodiacMap[z]) ? sortUniqueNumbers(zodiacMap[z]) : [];
+      if (nums.length > 0) {
+        groups.push({ id: 'zodiac-' + z, name: '生肖' + z, type: 'zodiac', typeLabel: '生肖', zodiacName: z, numbers: nums });
+      }
+    }
+
+    for (const [colorName, nums] of Object.entries(WAVE_COLORS)) {
+      groups.push({ id: 'color-' + colorName, name: colorName, type: 'color', typeLabel: '波色', numbers: nums.slice() });
+    }
+
+    const oddNums = [];
+    const evenNums = [];
+    for (let n = 1; n <= TOTAL_NUMBERS; n++) {
+      if (n % 2 === 1) oddNums.push(n);
+      else evenNums.push(n);
+    }
+    groups.push({ id: 'parity-odd', name: '单数', type: 'parity', typeLabel: '单双', numbers: oddNums });
+    groups.push({ id: 'parity-even', name: '双数', type: 'parity', typeLabel: '单双', numbers: evenNums });
+
+    const smallNums = [];
+    const bigNums = [];
+    for (let n = 1; n <= TOTAL_NUMBERS; n++) {
+      if (n <= 24) smallNums.push(n);
+      else bigNums.push(n);
+    }
+    groups.push({ id: 'size-small', name: '小 (01-24)', type: 'size', typeLabel: '大小', numbers: smallNums });
+    groups.push({ id: 'size-big', name: '大 (25-49)', type: 'size', typeLabel: '大小', numbers: bigNums });
+
+    return groups;
+  }
+
+  function buildPairwiseGroups(atomicGroups, options) {
+    const minInter = (options && options.minIntersection) || 2;
+    const maxUnion = (options && options.maxUnion) || 30;
+    const results = [];
+    const seen = new Set();
+
+    for (const g of atomicGroups) {
+      seen.add(sortUniqueNumbers(g.numbers).join(','));
+    }
+
+    for (let i = 0; i < atomicGroups.length; i++) {
+      for (let j = i + 1; j < atomicGroups.length; j++) {
+        const a = atomicGroups[i];
+        const b = atomicGroups[j];
+        const setB = new Set(b.numbers);
+
+        const unionNums = sortUniqueNumbers([...a.numbers, ...b.numbers]);
+        if (unionNums.length <= maxUnion && unionNums.length > a.numbers.length && unionNums.length > b.numbers.length) {
+          const sig = 'U:' + unionNums.join(',');
+          if (!seen.has(unionNums.join(',')) && !seen.has(sig)) {
+            seen.add(sig);
+            results.push({
+              id: 'union-' + a.id + '__' + b.id,
+              name: a.name + ' ∪ ' + b.name,
+              type: 'union',
+              typeLabel: '并集',
+              numbers: unionNums
+            });
+          }
+        }
+
+        const interNums = sortUniqueNumbers(a.numbers.filter(n => setB.has(n)));
+        if (interNums.length >= minInter && interNums.length < a.numbers.length && interNums.length < b.numbers.length) {
+          const sig = 'I:' + interNums.join(',');
+          if (!seen.has(interNums.join(',')) && !seen.has(sig)) {
+            seen.add(sig);
+            results.push({
+              id: 'inter-' + a.id + '__' + b.id,
+              name: a.name + ' ∩ ' + b.name,
+              type: 'intersection',
+              typeLabel: '交集',
+              numbers: interNums
+            });
+          }
+        }
+      }
+    }
+    return results;
+  }
+
+  function buildCustomGroup(rawInput, label) {
+    const tokens = String(rawInput || '').split(/[\s,，、;；]+/).map(s => s.trim()).filter(Boolean);
+    const nums = sortUniqueNumbers(tokens.map(t => Number(t)));
+    if (nums.length === 0) return null;
+    return {
+      id: 'custom-' + nums.join('-'),
+      name: label || ('自定义组合 (' + nums.map(pad2).join(',') + ')'),
+      type: 'custom',
+      typeLabel: '自定义',
+      numbers: nums
+    };
+  }
+
+  function buildDynamicTopOmittedGroup(draws, n) {
+    const list = normalizeDraws(draws);
+    const count = Math.max(3, Math.min(15, Number(n) || 7));
+    const singleGroups = buildSingleNumberGroups();
+    const ranked = singleGroups
+      .map(g => ({ num: g.numbers[0], currentOmission: computeGroupStats(list, g).currentOmission }))
+      .sort((a, b) => (b.currentOmission !== a.currentOmission ? b.currentOmission - a.currentOmission : a.num - b.num));
+    const topNums = sortUniqueNumbers(ranked.slice(0, count).map(r => r.num));
+    return {
+      id: 'dynamic-top-' + count,
+      name: '当前最久未出 Top ' + count,
+      type: 'dynamic',
+      typeLabel: '动态最久N码',
+      numbers: topNums,
+      topN: count
+    };
+  }
+
+  function computeGroupStats(draws, group) {
+    const list = normalizeDraws(draws);
+    const numbers = sortUniqueNumbers(group.numbers);
+    const k = numbers.length;
+    const numSet = new Set(numbers);
+    const useHistoricalZodiac = group.type === 'zodiac' && Boolean(group.zodiacName);
+
+    const hitIndices = [];
+    for (let i = 0; i < list.length; i++) {
+      const draw = list[i];
+      let isHit = false;
+      if (useHistoricalZodiac) {
+        isHit = getSpecialZodiac(draw) === group.zodiacName;
+      } else {
+        const sp = getSpecialNumber(draw);
+        isHit = sp !== null && numSet.has(sp);
+      }
+      if (isHit) hitIndices.push(i);
+    }
+
+    const totalDraws = list.length;
+    let currentOmission = totalDraws;
+    let lastHit = null;
+
+    if (hitIndices.length > 0) {
+      const lastIdx = hitIndices[hitIndices.length - 1];
+      currentOmission = totalDraws - 1 - lastIdx;
+      const d = list[lastIdx];
+      lastHit = {
+        index: lastIdx,
+        issue: getIssueId(d),
+        date: d.date,
+        special: getSpecialNumber(d),
+        zodiac: getSpecialZodiac(d)
+      };
+    }
+
+    const completedGaps = [];
+    for (let i = 1; i < hitIndices.length; i++) {
+      completedGaps.push(hitIndices[i] - hitIndices[i - 1] - 1);
+    }
+
+    let lastCompletedGap = null;
+    if (hitIndices.length >= 2) {
+      const prevIdx = hitIndices[hitIndices.length - 2];
+      const endIdx = hitIndices[hitIndices.length - 1];
+      const prevDraw = list[prevIdx];
+      const endDraw = list[endIdx];
+      lastCompletedGap = {
+        startIssue: getIssueId(prevDraw),
+        startDate: prevDraw.date,
+        startSpecial: getSpecialNumber(prevDraw),
+        endIssue: getIssueId(endDraw),
+        endDate: endDraw.date,
+        endSpecial: getSpecialNumber(endDraw),
+        gapLength: endIdx - prevIdx - 1
+      };
+    }
+
+    const recentHits = hitIndices
+      .slice(-5)
+      .reverse()
+      .map(idx => {
+        const d = list[idx];
+        return {
+          index: idx,
+          issue: getIssueId(d),
+          date: d.date,
+          special: getSpecialNumber(d),
+          zodiac: getSpecialZodiac(d)
+        };
+      });
+
+    const hitProb = k / TOTAL_NUMBERS;
+    const missProb = 1 - hitProb;
+    const rareProb = k > 0 && k < TOTAL_NUMBERS ? Math.pow(missProb, currentOmission) : (k === TOTAL_NUMBERS ? (currentOmission === 0 ? 1 : 0) : 1);
+    const oneInX = rareProb > 0 ? 1 / rareProb : Infinity;
+    const isRare99 = rareProb < 0.01;
+    const thresholdOmission = computeThresholdOmission(k, 0.01);
+    const remainingToThreshold = Math.max(0, thresholdOmission - currentOmission);
+    const theoreticalMean = k > 0 ? TOTAL_NUMBERS / k : null;
+    const theoreticalMedian = k > 0 && k < TOTAL_NUMBERS ? Math.log(0.5) / Math.log(missProb) : null;
+
+    return {
+      ...group,
+      numbers,
+      k,
+      hitProb,
+      missProb,
+      currentOmission,
+      rareProb,
+      oneInX,
+      isRare99,
+      thresholdOmission,
+      remainingToThreshold,
+      lastHit,
+      completedGaps,
+      gapStats: summarizeGaps(completedGaps),
+      theoreticalMean,
+      theoreticalMedian,
+      recentHits,
+      lastCompletedGap,
+      totalHits: hitIndices.length
+    };
+  }
+
+  function computeLagFlatMatch(draws, lag) {
+    const list = normalizeDraws(draws);
+    const L = Number(lag);
+    if (!Number.isInteger(L) || L < 1) {
+      return { lag: L, eligibleDraws: 0, hitCount: 0, hitRate: 0, currentOmission: 0, lastHit: null, completedGaps: [], gapStats: summarizeGaps([]), recentHits: [] };
+    }
+
+    const hitIndices = [];
+    const eligibleDraws = Math.max(0, list.length - L);
+
+    for (let t = L; t < list.length; t++) {
+      const targetSpecial = getSpecialNumber(list[t]);
+      const sourceNormals = getNormalNumbers(list[t - L]);
+      if (targetSpecial !== null && sourceNormals.includes(targetSpecial)) {
+        hitIndices.push(t);
+      }
+    }
+
+    let currentOmission = eligibleDraws;
+    let lastHit = null;
+    if (hitIndices.length > 0) {
+      const lastIdx = hitIndices[hitIndices.length - 1];
+      currentOmission = list.length - 1 - lastIdx;
+      const d = list[lastIdx];
+      const src = list[lastIdx - L];
+      lastHit = {
+        index: lastIdx,
+        issue: getIssueId(d),
+        date: d.date,
+        special: getSpecialNumber(d),
+        sourceIssue: getIssueId(src),
+        sourceNormals: getNormalNumbers(src)
+      };
+    }
+
+    const completedGaps = [];
+    for (let i = 1; i < hitIndices.length; i++) {
+      completedGaps.push(hitIndices[i] - hitIndices[i - 1] - 1);
+    }
+
+    const recentHits = hitIndices
+      .slice(-8)
+      .reverse()
+      .map(idx => {
+        const d = list[idx];
+        const src = list[idx - L];
+        return {
+          issue: getIssueId(d),
+          date: d.date,
+          special: getSpecialNumber(d),
+          sourceIssue: getIssueId(src)
+        };
+      });
+
+    return {
+      lag: L,
+      eligibleDraws,
+      hitCount: hitIndices.length,
+      hitRate: eligibleDraws > 0 ? hitIndices.length / eligibleDraws : 0,
+      currentOmission,
+      lastHit,
+      completedGaps,
+      gapStats: summarizeGaps(completedGaps),
+      recentHits
+    };
+  }
+
+  return {
+    TOTAL_NUMBERS,
+    ZODIAC_ORDER,
+    LUNAR_YEAR_TABLE,
+    WAVE_COLORS,
+    pad2,
+    sortUniqueNumbers,
+    getIssueId,
+    getSpecialNumber,
+    getNormalNumbers,
+    getYearZodiacByDate,
+    getZodiacForNumberInYear,
+    getSpecialZodiac,
+    normalizeDraws,
+    deriveZodiacMap,
+    computeThresholdOmission,
+    summarizeGaps,
+    buildSingleNumberGroups,
+    buildAtomicGroups,
+    buildPairwiseGroups,
+    buildCustomGroup,
+    buildDynamicTopOmittedGroup,
+    computeGroupStats,
+    computeLagFlatMatch
+  };
+});

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>超长遗漏组合筛选器</title>
+  <link rel="stylesheet" href="css/long-omission.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>超长遗漏组合筛选器</h1>
+      <p class="subtitle">仅针对每期特码（第 7 个号码）做历史回望统计，不预测下期必开。</p>
+    </header>
+
+    <div class="card">
+      <div class="meta-bar" id="data-meta">
+        <span>正在读取 <code>data/draws.json</code>...</span>
+      </div>
+    </div>
+
+    <div class="notice">
+      <strong>统计口径与风险提醒</strong>
+      <ul>
+        <li>对任意候选号码集合 S（码数 k）：每期命中概率恒为 <strong>k/49</strong>，不中概率 = <strong>1 - k/49</strong>。</li>
+        <li><strong>当前遗漏</strong>：从最新一期往回数，连续多少期特码都未落在 S 中。</li>
+        <li><strong>回望罕见概率</strong> = (1 - k/49)<sup>当前遗漏</sup>。这是“历史上连续不中这么久有多罕见”，<strong>不是</strong>下期命中率或必开置信度。</li>
+        <li>当回望罕见概率 <strong>&lt; 1%</strong> 时，标记为“达到 99% 罕见水平”。这只代表历史上少见，<strong>不代表该开了</strong>，每期命中率仍是 <strong>k/49</strong>。</li>
+        <li>达到 1% 阈值需要的总遗漏期数 = <code>ceil(log(0.01) / log(1 - k/49))</code>；历史已完成间隔统计<strong>不包含</strong>当前未结束段。</li>
+        <li><strong>多重比较提醒</strong>：搜索组合越多，越容易偶然找到 &lt;1% 的罕见空窗，请理性看待。</li>
+      </ul>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="tab-omission">超长遗漏组合筛选</button>
+      <button type="button" class="tab-btn" id="tab-lag">刚好前 L 期平码</button>
+    </div>
+
+    <section id="panel-omission">
+      <div class="card">
+        <h2>筛选与排序</h2>
+        <div class="controls-grid two-col">
+          <div class="field">
+            <label for="filter-type">组合类型</label>
+            <select id="filter-type">
+              <option value="all">全部类型</option>
+              <option value="single">单号 (01-49)</option>
+              <option value="head">字头</option>
+              <option value="tail">尾数</option>
+              <option value="zodiac">生肖 (12组)</option>
+              <option value="color">波色 (红/蓝/绿)</option>
+              <option value="parity">单数 / 双数</option>
+              <option value="size">小 / 大</option>
+              <option value="union">两两并集 (≤30码)</option>
+              <option value="intersection">两两交集 (≥2码)</option>
+              <option value="dynamic">动态最久N码</option>
+              <option value="custom">自定义组合</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-rare">是否达标</label>
+            <select id="filter-rare">
+              <option value="all">全部</option>
+              <option value="rare">仅看已达 &lt;1% 罕见水平</option>
+              <option value="not-rare">仅看未达标</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sort-by">排序方式</label>
+            <select id="sort-by">
+              <option value="rareProb">回望罕见概率（从小到大）</option>
+              <option value="omission">当前遗漏期数（从大到小）</option>
+              <option value="k">码数 k（从小到大）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dynamic-n">动态最久未出 Top N (3–15)</label>
+            <input type="number" id="dynamic-n" min="3" max="15" value="7" />
+          </div>
+          <div class="field">
+            <label for="filter-k-min">最小码数 k</label>
+            <input type="number" id="filter-k-min" min="1" max="49" placeholder="不限" />
+          </div>
+          <div class="field">
+            <label for="filter-k-max">最大码数 k</label>
+            <input type="number" id="filter-k-max" min="1" max="49" placeholder="不限" />
+          </div>
+        </div>
+        <div class="field" style="margin-top: 10px;">
+          <label for="search-text">关键词搜索（名称/号码）</label>
+          <input type="text" id="search-text" placeholder="如：尾数9、鼠、29" />
+        </div>
+        <div class="field" style="margin-top: 10px;">
+          <label for="custom-input">自定义组合（输入 1–49，用空格或逗号分隔，自动去重）</label>
+          <div class="inline-row">
+            <input type="text" id="custom-input" placeholder="例如：09 19 29 39 49" />
+            <button type="button" class="btn btn-primary" id="btn-add-custom">加入筛选</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="summary-strip" id="summary-strip">
+        <span>正在计算...</span>
+      </div>
+
+      <div class="result-list" id="result-list"></div>
+    </section>
+
+    <section id="panel-lag" class="hidden">
+      <div class="card">
+        <h2>刚好前 L 期平码命中统计</h2>
+        <p class="subtitle" style="margin-bottom: 10px;">
+          口径说明：对每个目标期 t，若第 t 期<strong>特码</strong>恰好落在第 <strong>t - L</strong> 期那 6 个平码号码中，记为 1 次命中。这里是“刚好第 L 期前那一期”，不是“前 L 期窗口内”。
+        </p>
+        <div class="field">
+          <label for="lag-input">间隔期数 L（1–30）</label>
+          <div class="inline-row">
+            <input type="number" id="lag-input" min="1" max="30" value="11" />
+            <button type="button" class="btn btn-primary" id="btn-calc-lag">计算</button>
+          </div>
+          <div class="preset-pills" id="lag-presets">
+            <button type="button" class="pill active" data-lag="11">L = 11（预设）</button>
+            <button type="button" class="pill" data-lag="10">L = 10（预设）</button>
+            <button type="button" class="pill" data-lag="1">L = 1</button>
+            <button type="button" class="pill" data-lag="5">L = 5</button>
+            <button type="button" class="pill" data-lag="20">L = 20</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="lag-result"></div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="detail-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h3 id="modal-title">组合详情</h3>
+        <button type="button" class="close-btn" id="modal-close" aria-label="关闭">&times;</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="js/long-omission-core.js"></script>
+  <script src="js/long-omission-app.js"></script>
+</body>
+</html>

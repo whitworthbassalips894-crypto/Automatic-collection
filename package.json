@@ -1,0 +1,10 @@
+{
+  "name": "long-omission-screener",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/long-omission.test.mjs",
+    "start": "node scripts/serve.mjs"
+  }
+}
