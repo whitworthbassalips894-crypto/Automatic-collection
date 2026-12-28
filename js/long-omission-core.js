@@ -501,6 +501,156 @@
     };
   }
 
+  function parseIssueKey(draw) {
+    const id = getIssueId(draw);
+    const m = /^(\d{4})-(\d+)$/.exec(String(id));
+    if (m) {
+      return { year: Number(m[1]), periodNum: Number(m[2]), id: `${m[1]}-${m[2]}` };
+    }
+    const year = Number(draw && draw.year) || 0;
+    const periodNum = Number(draw && draw.periodNum) || 0;
+    return { year, periodNum, id: String(id) };
+  }
+
+  function compareIssueAsc(a, b) {
+    const ka = parseIssueKey(a);
+    const kb = parseIssueKey(b);
+    if (ka.year !== kb.year) return ka.year - kb.year;
+    if (ka.periodNum !== kb.periodNum) return ka.periodNum - kb.periodNum;
+    return ka.id.localeCompare(kb.id);
+  }
+
+  function isNextPeriod(prevDraw, nextDraw) {
+    const p = parseIssueKey(prevDraw);
+    const n = parseIssueKey(nextDraw);
+    if (!p.year || !n.year) return false;
+    if (n.year === p.year && n.periodNum === p.periodNum + 1) return true;
+    if (n.year === p.year + 1 && n.periodNum === 1) return true;
+    return false;
+  }
+
+  function drawsNumbersEqual(a, b) {
+    const sa = getSpecialNumber(a);
+    const sb = getSpecialNumber(b);
+    if (sa !== sb) return false;
+    const na = getNormalNumbers(a).slice().sort((x, y) => x - y);
+    const nb = getNormalNumbers(b).slice().sort((x, y) => x - y);
+    if (na.length !== nb.length) return false;
+    for (let i = 0; i < na.length; i++) {
+      if (na[i] !== nb[i]) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Merge incoming draws into local draws safely:
+   * - Deduplicates duplicate issues in both local and incoming lists.
+   * - Never silently overwrites existing issues whose numbers conflict.
+   * - Only appends new issues that are strictly contiguous after the latest local issue.
+   * - Returns sorted newest-first payload compatible with Number-selection-tool data/draws.json.
+   */
+  function mergeDraws(localPayload, incomingPayload) {
+    const localBase = (localPayload && !Array.isArray(localPayload) && typeof localPayload === 'object')
+      ? { ...localPayload }
+      : {};
+    const localRaw = Array.isArray(localPayload)
+      ? localPayload
+      : (localPayload && Array.isArray(localPayload.draws) ? localPayload.draws : []);
+    const incomingRaw = Array.isArray(incomingPayload)
+      ? incomingPayload
+      : (incomingPayload && Array.isArray(incomingPayload.draws) ? incomingPayload.draws : []);
+
+    const localMap = new Map();
+    let duplicatesRemoved = 0;
+    for (const d of localRaw) {
+      const id = getIssueId(d);
+      if (!id) continue;
+      if (localMap.has(id)) {
+        duplicatesRemoved++;
+        continue;
+      }
+      localMap.set(id, d);
+    }
+
+    const incomingMap = new Map();
+    for (const d of incomingRaw) {
+      const id = getIssueId(d);
+      if (!id) continue;
+      if (incomingMap.has(id)) {
+        duplicatesRemoved++;
+        continue;
+      }
+      incomingMap.set(id, d);
+    }
+
+    const conflicts = [];
+    const candidates = [];
+
+    for (const [id, inc] of incomingMap.entries()) {
+      if (localMap.has(id)) {
+        const cur = localMap.get(id);
+        if (!drawsNumbersEqual(cur, inc)) {
+          conflicts.push({
+            id,
+            localSpecial: getSpecialNumber(cur),
+            incomingSpecial: getSpecialNumber(inc),
+            localNumbers: getNormalNumbers(cur),
+            incomingNumbers: getNormalNumbers(inc)
+          });
+        }
+      } else {
+        candidates.push(inc);
+      }
+    }
+
+    const localSortedAsc = Array.from(localMap.values()).sort(compareIssueAsc);
+    candidates.sort(compareIssueAsc);
+
+    const added = [];
+    const skippedGaps = [];
+    let tail = localSortedAsc.length > 0 ? localSortedAsc[localSortedAsc.length - 1] : null;
+    let gapBlocked = false;
+
+    for (const cand of candidates) {
+      if (!tail) {
+        localMap.set(getIssueId(cand), cand);
+        added.push(cand);
+        tail = cand;
+        continue;
+      }
+      // Skip older issues that predate the current tail (not appended to tail)
+      if (compareIssueAsc(cand, tail) <= 0) {
+        skippedGaps.push(getIssueId(cand));
+        continue;
+      }
+      if (gapBlocked || !isNextPeriod(tail, cand)) {
+        gapBlocked = true;
+        skippedGaps.push(getIssueId(cand));
+        continue;
+      }
+      localMap.set(getIssueId(cand), cand);
+      added.push(cand);
+      tail = cand;
+    }
+
+    const mergedDesc = Array.from(localMap.values()).sort((a, b) => compareIssueAsc(b, a));
+    const latest = mergedDesc.length > 0 ? mergedDesc[0] : null;
+    const years = Array.from(new Set(mergedDesc.map(d => parseIssueKey(d).year).filter(Boolean))).sort((a, b) => b - a);
+    const changed = added.length > 0;
+
+    const payload = {
+      ...localBase,
+      updatedAt: changed ? new Date().toISOString() : (localBase.updatedAt || new Date().toISOString()),
+      totalCount: mergedDesc.length,
+      latestId: latest ? getIssueId(latest) : (localBase.latestId || null),
+      latestDate: latest ? (latest.date || null) : (localBase.latestDate || null),
+      years: years.length > 0 ? years : (localBase.years || []),
+      draws: mergedDesc
+    };
+
+    return { payload, added, skippedGaps, conflicts, duplicatesRemoved, changed };
+  }
+
   return {
     TOTAL_NUMBERS,
     ZODIAC_ORDER,
@@ -524,6 +674,9 @@
     buildCustomGroup,
     buildDynamicTopOmittedGroup,
     computeGroupStats,
-    computeLagFlatMatch
+    computeLagFlatMatch,
+    parseIssueKey,
+    isNextPeriod,
+    mergeDraws
   };
 });

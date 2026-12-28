@@ -95,3 +95,52 @@ test('acceptance: L=11 and L=10 exact lag flat-number match', () => {
   assert.equal(lag10.lastHit.issue, '2026-351');
   assert.equal(lag10.lastHit.special, 42);
 });
+
+test('mergeDraws: appends contiguous new draws, dedups, rejects gaps & conflicts, sorts properly', () => {
+  const local = {
+    totalCount: 2,
+    latestId: '2026-361',
+    latestDate: '2026-12-27',
+    draws: [
+      { id: '2026-361', date: '2026-12-27', numbers: [5, 31, 24, 6, 17, 12], special: 30 },
+      { id: '2026-360', date: '2026-12-26', numbers: [7, 13, 27, 14, 18, 11], special: 17 },
+      // duplicate local entry
+      { id: '2026-360', date: '2026-12-26', numbers: [7, 13, 27, 14, 18, 11], special: 17 }
+    ]
+  };
+
+  const incoming = {
+    draws: [
+      // out-of-order contiguous new draws
+      { id: '2026-363', date: '2026-12-29', numbers: [1, 2, 3, 4, 5, 6], special: 19 },
+      { id: '2026-362', date: '2026-12-28', numbers: [8, 9, 10, 11, 12, 13], special: 22 },
+      // duplicate incoming
+      { id: '2026-362', date: '2026-12-28', numbers: [8, 9, 10, 11, 12, 13], special: 22 },
+      // gap after 363 (missing 364)
+      { id: '2026-365', date: '2026-12-31', numbers: [1, 2, 3, 4, 5, 7], special: 40 },
+      // conflict on existing 2026-361 (must NOT overwrite)
+      { id: '2026-361', date: '2026-12-27', numbers: [5, 31, 24, 6, 17, 12], special: 9 }
+    ]
+  };
+
+  const res = Core.mergeDraws(local, incoming);
+  assert.equal(res.changed, true);
+  assert.equal(res.added.length, 2);
+  assert.deepEqual(res.added.map(d => d.id), ['2026-362', '2026-363']);
+  assert.equal(res.skippedGaps.length, 1);
+  assert.deepEqual(res.skippedGaps, ['2026-365']);
+  assert.equal(res.conflicts.length, 1);
+  assert.equal(res.conflicts[0].id, '2026-361');
+  assert.equal(res.conflicts[0].localSpecial, 30);
+  assert.equal(res.conflicts[0].incomingSpecial, 9);
+  assert.ok(res.duplicatesRemoved >= 2);
+
+  // Verify newest-first ordering and metadata
+  assert.equal(res.payload.totalCount, 4);
+  assert.equal(res.payload.latestId, '2026-363');
+  assert.equal(res.payload.latestDate, '2026-12-29');
+  assert.deepEqual(res.payload.draws.map(d => d.id), ['2026-363', '2026-362', '2026-361', '2026-360']);
+  // Existing 2026-361 was NOT overwritten
+  const kept361 = res.payload.draws.find(d => d.id === '2026-361');
+  assert.equal(kept361.special, 30);
+});
