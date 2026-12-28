@@ -79,7 +79,11 @@
     const groups = [...singles, ...atomics, ...pairwise, dynamicGroup, ...state.customGroups];
 
     state.allResults = groups
-      .map(g => Core.computeGroupStats(state.draws, g))
+      .map(g => {
+        const stats = Core.computeGroupStats(state.draws, g);
+        stats.obs = Core.assessObservability(g, stats);
+        return stats;
+      })
       .sort((a, b) => {
         if (a.rareProb !== b.rareProb) return a.rareProb - b.rareProb;
         if (b.currentOmission !== a.currentOmission) return b.currentOmission - a.currentOmission;
@@ -143,14 +147,17 @@
 
   function renderKpis() {
     const totalSearched = state.allResults.length;
-    const rareItems = state.allResults.filter(x => x.isRare99);
+    const rareItems = state.allResults.filter(x => x.isRare99 && x.type !== 'dynamic');
     const atomicTypes = new Set(['head', 'tail', 'zodiac', 'color', 'parity', 'size']);
-    const atomicRare = rareItems.filter(x => atomicTypes.has(x.type));
-    const top = state.allResults[0] || null;
+    const atomicRare = state.allResults.filter(x => atomicTypes.has(x.type) && x.isRare99);
+    const atomicMeaningful = state.allResults.filter(x => atomicTypes.has(x.type) && x.obs && x.obs.level === 'meaningful');
+    // First-screen hero strictly prioritizes A-class predefined ongoing rare gaps, never dynamic TopN
+    const top = atomicRare[0] || atomicMeaningful[0] || state.allResults.find(x => x.type !== 'dynamic' && x.type !== 'union' && x.type !== 'intersection') || state.allResults[0] || null;
+    state.heroItem = top;
 
-    el('kpi-rare-count').textContent = `${rareItems.length} 个`;
-    el('kpi-total-searched').textContent = `共搜索 ${totalSearched} 个组合`;
-    el('kpi-atomic-rare').textContent = `${atomicRare.length} 个`;
+    el('kpi-rare-count').textContent = `${atomicRare.length} 个`;
+    el('kpi-total-searched').textContent = `A类原子组达标（全部搜索 ${totalSearched} 组）`;
+    el('kpi-atomic-rare').textContent = `${atomicMeaningful.length} 个`;
 
     const heroCard = el('hero-card');
     if (top) {
@@ -224,9 +231,23 @@
     return filtered;
   }
 
+  function renderObsBadge(obs) {
+    if (!obs) return '<span class="badge badge-obs-descriptive">仅供参考</span>';
+    if (obs.level === 'meaningful') {
+      return '<span class="badge badge-obs-meaningful">值得观察</span>';
+    }
+    if (obs.level === 'selection-effect') {
+      return '<span class="badge badge-obs-selection">选择效应</span>';
+    }
+    return '<span class="badge badge-obs-descriptive">仅供参考</span>';
+  }
+
   function renderStatusBadge(item) {
+    if (item.type === 'dynamic') {
+      return '<span class="badge badge-obs-selection">仅观察名单</span>';
+    }
     if (item.isRare99) {
-      return '<span class="badge badge-rare">&lt;1% 达标</span>';
+      return '<span class="badge badge-rare">回望罕见 &lt;1%</span>';
     }
     if (item.rareProb < 0.05) {
       return `<span class="badge badge-near">差 ${item.remainingToThreshold} 期</span>`;
@@ -236,48 +257,62 @@
 
   function renderResults() {
     renderKpis();
+    const typeFilter = el('filter-type').value;
     const totalSearched = state.allResults.length;
-    const totalRare = state.allResults.filter(x => x.isRare99).length;
+    const totalRare = state.allResults.filter(x => x.isRare99 && x.type !== 'dynamic').length;
     const filtered = getFilteredResults();
 
     el('summary-strip').innerHTML = `
-      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个达到 &lt;1%（当前显示 <strong>${filtered.length}</strong> 条）</span>
-      <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与命中时间线</span>
+      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个达到回望罕见概率 &lt;1%（历史上少见；当前显示 <strong>${filtered.length}</strong> 条）</span>
+      <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与分类原因</span>
     `;
+
+    const mcBanner = el('mc-banner');
+    if (typeFilter === 'union' || typeFilter === 'intersection' || typeFilter === 'all') {
+      const pairCount = state.allResults.filter(x => x.type === 'union' || x.type === 'intersection').length;
+      const expected = (pairCount / 100).toFixed(1);
+      mcBanner.innerHTML = `<strong>多重比较提醒：</strong>两两并集/交集共搜索 <strong>${pairCount}</strong> 个组合，按回望罕见概率 &lt;1% 门槛纯随机期望约 <strong>${expected}</strong> 个达标，筛出的只是搜索结果，无统计信号意义。`;
+      mcBanner.classList.remove('hidden');
+    } else {
+      mcBanner.classList.add('hidden');
+    }
 
     const tbody = el('result-tbody');
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">当前筛选条件下没有匹配的组合。</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">当前筛选条件下没有匹配的组合。</td></tr>';
       return;
     }
 
     const displayItems = filtered.slice(0, 120);
     tbody.innerHTML = displayItems.map(item => {
+      const isDyn = item.type === 'dynamic';
       const pctBar = item.thresholdOmission > 0
         ? Math.min(100, Math.round((item.currentOmission / item.thresholdOmission) * 100))
         : 0;
       const lastHitText = item.lastHit
         ? `<strong>${escapeHtml(item.lastHit.issue)}</strong><span class="sub-human">${escapeHtml(item.lastHit.date || '')} · 特码 ${Core.pad2(item.lastHit.special)}</span>`
         : '<span style="color:var(--muted);">范围内未命中</span>';
+      const probCell = isDyn
+        ? `<span class="sub-human" style="font-size:0.76rem;">动态观察名单<br/>无统计信号</span>`
+        : `<strong>${fmtPct(item.rareProb, item.rareProb < 0.001 ? 3 : 2)}</strong><span class="sub-human">${fmtOneInX(item.oneInX)}</span>`;
+      const rowRareClass = (!isDyn && item.isRare99) ? 'is-rare' : '';
 
       return `
-        <tr class="${item.isRare99 ? 'is-rare' : ''}" data-id="${escapeHtml(item.id)}" tabindex="0">
+        <tr class="${rowRareClass}" data-id="${escapeHtml(item.id)}" tabindex="0">
           <td>
             <span class="row-name">${escapeHtml(item.name)}</span>
             <span class="badge badge-type">${escapeHtml(item.typeLabel)}</span>
             <div class="row-meta">理论均值 ${fmtNum(item.theoreticalMean)} 期 · 历史最长 ${item.gapStats.max ?? '-'} 期</div>
           </td>
+          <td>${renderObsBadge(item.obs)}</td>
           <td class="num">${item.k}</td>
           <td class="num omit-cell">
             <strong>${item.currentOmission}</strong> 期
             <div class="progress-track" title="达标阈值 ${item.thresholdOmission} 期">
-              <div class="progress-fill ${item.isRare99 ? 'is-rare' : ''}" style="width:${pctBar}%"></div>
+              <div class="progress-fill ${rowRareClass}" style="width:${pctBar}%"></div>
             </div>
           </td>
-          <td class="num">
-            <strong>${fmtPct(item.rareProb, item.rareProb < 0.001 ? 3 : 2)}</strong>
-            <span class="sub-human">${fmtOneInX(item.oneInX)}</span>
-          </td>
+          <td class="num">${probCell}</td>
           <td class="num">
             ${fmtPct(item.hitProb, 1)}
             <span class="sub-human">${item.k}/49</span>
@@ -330,6 +365,11 @@
 
     el('modal-body').innerHTML = `
       <div class="detail-section" style="margin-top:0;padding-top:0;border-top:none;">
+        <h4>为什么这样分类 ${renderObsBadge(item.obs)}</h4>
+        <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(item.obs ? item.obs.reason : '')}</p>
+      </div>
+
+      <div class="detail-section">
         <h4>包含号码</h4>
         <div class="ball-grid">${ballsHtml}</div>
       </div>
@@ -377,6 +417,7 @@
 
   function renderLag() {
     const res = Core.computeLagFlatMatch(state.draws, state.lag);
+    const obs = Core.assessObservability({ type: 'lag', lag: res.lag }, res);
     const box = el('lag-result');
     const gap = res.gapStats;
     const hitsHtml = res.recentHits.length
@@ -391,6 +432,9 @@
       : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">暂无命中记录</p>';
 
     box.innerHTML = `
+      <div class="mc-banner">
+        <strong>观察意义：</strong>${renderObsBadge(obs)} ${escapeHtml(obs.reason)}
+      </div>
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">当前连续未发生</div>
@@ -505,7 +549,7 @@
     });
 
     el('btn-hero-detail').addEventListener('click', () => {
-      if (state.allResults.length > 0) openModal(state.allResults[0]);
+      if (state.heroItem) openModal(state.heroItem);
     });
 
     el('modal-close').addEventListener('click', closeModal);
