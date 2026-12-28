@@ -8,44 +8,97 @@
 </head>
 <body>
   <div class="container">
-    <header class="header">
-      <h1>超长遗漏组合筛选器</h1>
-      <p class="subtitle">仅针对每期特码（第 7 个号码）做历史回望统计，不预测下期必开。</p>
+    <!-- 顶栏 -->
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">漏</div>
+          <div class="brand-text">
+            <h1>超长遗漏组合筛选器</h1>
+            <p class="subtitle">仅按特码（第 7 个号码）回望统计 · 不预测下期必开</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div class="data-asof" id="data-meta">正在读取 <code>data/draws.json</code>...</div>
+          <div class="sync-row">
+            <span class="sync-pill state-idle" id="sync-status">就绪</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sync-now">一键同步最新开奖</button>
+          </div>
+        </div>
+      </div>
+      <div class="latest-draw-row" id="latest-draw-row">
+        <span class="latest-label">上期开奖：—</span>
+      </div>
     </header>
 
-    <div class="card">
-      <div class="meta-bar" id="data-meta">
-        <span>正在读取 <code>data/draws.json</code>...</span>
-      </div>
-      <div class="inline-row" style="margin-top: 10px; justify-content: space-between; flex-wrap: wrap;">
-        <span id="sync-status" style="font-size: 0.82rem; color: var(--muted);"></span>
-        <button type="button" class="btn btn-primary" id="btn-sync-now">一键同步最新开奖</button>
-      </div>
-    </div>
+    <!-- 过期数据琥珀色提示条（按日期动态显示） -->
+    <div class="stale-banner hidden" id="stale-banner" role="status"></div>
 
-    <div class="notice">
-      <strong>统计口径与风险提醒</strong>
+    <!-- 首屏结论 KPI 卡片 -->
+    <section class="kpi-grid" aria-label="核心结论">
+      <div class="kpi-card">
+        <div class="kpi-label">达到 &lt;1% 组合数</div>
+        <div class="kpi-value rare-num" id="kpi-rare-count">-</div>
+        <div class="kpi-sub" id="kpi-total-searched">共搜索 - 个组合</div>
+      </div>
+      <div class="kpi-card is-highlight">
+        <div class="kpi-label">当前最罕见组合</div>
+        <div class="kpi-value text-name" id="kpi-top-name">-</div>
+        <div class="kpi-sub" id="kpi-top-prob">回望概率 -</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">它的当前遗漏</div>
+        <div class="kpi-value" id="kpi-top-omit">-</div>
+        <div class="kpi-sub" id="kpi-top-last">上次命中 -</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">距 1% 阈值还差</div>
+        <div class="kpi-value" id="kpi-top-remain">-</div>
+        <div class="kpi-sub" id="kpi-top-next">下期命中率仍是 -</div>
+      </div>
+    </section>
+
+    <!-- 大白话口径说明（独立浅色提示卡） -->
+    <details class="guide-card" open>
+      <summary>
+        <span>口径说明：看懂 3 个核心指标</span>
+        <span style="font-size:0.78rem;color:var(--muted);">点击折叠/展开</span>
+      </summary>
       <ul>
-        <li>对任意候选号码集合 S（码数 k）：每期命中概率恒为 <strong>k/49</strong>，不中概率 = <strong>1 - k/49</strong>。</li>
-        <li><strong>当前遗漏</strong>：从最新一期往回数，连续多少期特码都未落在 S 中。</li>
-        <li><strong>回望罕见概率</strong> = (1 - k/49)<sup>当前遗漏</sup>。这是“历史上连续不中这么久有多罕见”，<strong>不是</strong>下期命中率或必开置信度。</li>
-        <li>当回望罕见概率 <strong>&lt; 1%</strong> 时，标记为“达到 99% 罕见水平”。这只代表历史上少见，<strong>不代表该开了</strong>，每期命中率仍是 <strong>k/49</strong>。</li>
-        <li>达到 1% 阈值需要的总遗漏期数 = <code>ceil(log(0.01) / log(1 - k/49))</code>；历史已完成间隔统计<strong>不包含</strong>当前未结束段。</li>
-        <li><strong>多重比较提醒</strong>：搜索组合越多，越容易偶然找到 &lt;1% 的罕见空窗，请理性看待。</li>
+        <li><strong>当前遗漏</strong>：已经连续多少期特码没落在这一组里。</li>
+        <li><strong>回望罕见概率</strong>：<code>(1 - k/49)^当前遗漏</code>，即“这段空窗已经发生的罕见程度”。低于 1% 仅代表历史上少见，<strong>不代表该开了</strong>。</li>
+        <li><strong>每期命中率</strong>：下一期仍然只是 <code>k/49</code>，不会因为空窗变长而变高。</li>
+        <li><strong>多重比较提醒</strong>：搜索的组合越多，越容易偶然撞见 &lt;1% 的罕见空窗，请理性看待。</li>
       </ul>
-    </div>
+      <div class="guide-example">
+        <strong>举个例子（尾数9，5码）：</strong>已 <strong>76</strong> 期没出，回望概率约 <strong>0.028%</strong>（约 1 in 3,571），看起来很罕见；但下一期命中率依然只是 <strong>5/49 ≈ 10.2%</strong>。
+      </div>
+    </details>
 
     <div class="tabs">
       <button type="button" class="tab-btn active" id="tab-omission">超长遗漏组合筛选</button>
       <button type="button" class="tab-btn" id="tab-lag">刚好前 L 期平码</button>
     </div>
 
+    <!-- 主面板：筛选 + 表格 -->
     <section id="panel-omission">
-      <div class="card">
-        <h2>筛选与排序</h2>
-        <div class="controls-grid two-col">
+      <div class="card toolbar-card">
+        <div class="seg-group" id="type-seg" role="group" aria-label="组合类型快捷切换">
+          <button type="button" class="seg-btn active" data-type="all">全部</button>
+          <button type="button" class="seg-btn" data-type="single">单号</button>
+          <button type="button" class="seg-btn" data-type="head">字头</button>
+          <button type="button" class="seg-btn" data-type="tail">尾数</button>
+          <button type="button" class="seg-btn" data-type="zodiac">生肖</button>
+          <button type="button" class="seg-btn" data-type="color">波色</button>
+          <button type="button" class="seg-btn" data-type="union">并集</button>
+          <button type="button" class="seg-btn" data-type="intersection">交集</button>
+          <button type="button" class="seg-btn" data-type="dynamic">动态TopN</button>
+          <button type="button" class="seg-btn" data-type="custom">自定义</button>
+        </div>
+
+        <div class="controls-grid three-col">
           <div class="field">
-            <label for="filter-type">组合类型</label>
+            <label for="filter-type">组合类型（细分）</label>
             <select id="filter-type">
               <option value="all">全部类型</option>
               <option value="single">单号 (01-49)</option>
@@ -62,42 +115,45 @@
             </select>
           </div>
           <div class="field">
-            <label for="filter-rare">是否达标</label>
+            <label for="filter-rare">达标阈值</label>
             <select id="filter-rare">
               <option value="all">全部</option>
-              <option value="rare">仅看已达 &lt;1% 罕见水平</option>
+              <option value="rare">仅看已达 &lt;1%</option>
               <option value="not-rare">仅看未达标</option>
             </select>
           </div>
           <div class="field">
             <label for="sort-by">排序方式</label>
             <select id="sort-by">
-              <option value="rareProb">回望罕见概率（从小到大）</option>
-              <option value="omission">当前遗漏期数（从大到小）</option>
-              <option value="k">码数 k（从小到大）</option>
+              <option value="rareProb">回望罕见概率 ↑</option>
+              <option value="omission">当前遗漏期数 ↓</option>
+              <option value="k">码数 k ↑</option>
             </select>
+          </div>
+        </div>
+
+        <div class="controls-grid three-col" style="margin-top: 10px;">
+          <div class="field">
+            <label for="search-text">搜索（名称 / 号码）</label>
+            <input type="text" id="search-text" placeholder="如：尾数9、鼠、29" />
+          </div>
+          <div class="field">
+            <label for="filter-k-min">码数 k 范围（最小 / 最大）</label>
+            <div class="inline-row">
+              <input type="number" id="filter-k-min" min="1" max="49" placeholder="最小" />
+              <input type="number" id="filter-k-max" min="1" max="49" placeholder="最大" />
+            </div>
           </div>
           <div class="field">
             <label for="dynamic-n">动态最久未出 Top N (3–15)</label>
             <input type="number" id="dynamic-n" min="3" max="15" value="7" />
           </div>
-          <div class="field">
-            <label for="filter-k-min">最小码数 k</label>
-            <input type="number" id="filter-k-min" min="1" max="49" placeholder="不限" />
-          </div>
-          <div class="field">
-            <label for="filter-k-max">最大码数 k</label>
-            <input type="number" id="filter-k-max" min="1" max="49" placeholder="不限" />
-          </div>
         </div>
+
         <div class="field" style="margin-top: 10px;">
-          <label for="search-text">关键词搜索（名称/号码）</label>
-          <input type="text" id="search-text" placeholder="如：尾数9、鼠、29" />
-        </div>
-        <div class="field" style="margin-top: 10px;">
-          <label for="custom-input">自定义组合（输入 1–49，用空格或逗号分隔，自动去重）</label>
+          <label for="custom-input">自定义组合（1–49，空格或逗号分隔，自动去重）</label>
           <div class="inline-row">
-            <input type="text" id="custom-input" placeholder="例如：09 19 29 39 49" />
+            <input type="text" id="custom-input" placeholder="示例：09 19 29 39 49" />
             <button type="button" class="btn btn-primary" id="btn-add-custom">加入筛选</button>
           </div>
         </div>
@@ -107,14 +163,34 @@
         <span>正在计算...</span>
       </div>
 
-      <div class="result-list" id="result-list"></div>
+      <div class="card table-card">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>组合</th>
+                <th class="num">码数</th>
+                <th class="num">当前遗漏</th>
+                <th class="num">回望罕见概率</th>
+                <th class="num">每期命中率</th>
+                <th>状态</th>
+                <th>上次命中</th>
+              </tr>
+            </thead>
+            <tbody id="result-tbody">
+              <tr><td colspan="7" class="empty-state">正在计算...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
+    <!-- 第二阶段：刚好前 L 期平码 -->
     <section id="panel-lag" class="hidden">
       <div class="card">
         <h2>刚好前 L 期平码命中统计</h2>
-        <p class="subtitle" style="margin-bottom: 10px;">
-          口径说明：对每个目标期 t，若第 t 期<strong>特码</strong>恰好落在第 <strong>t - L</strong> 期那 6 个平码号码中，记为 1 次命中。这里是“刚好第 L 期前那一期”，不是“前 L 期窗口内”。
+        <p style="margin:0 0 10px;font-size:0.86rem;color:var(--muted);">
+          口径：对每个目标期 t，若第 t 期<strong>特码</strong>恰好落在第 <strong>t - L</strong> 期的 6 个平码号码中，算 1 次命中（不是“前 L 期窗口内”）。
         </p>
         <div class="field">
           <label for="lag-input">间隔期数 L（1–30）</label>
@@ -136,6 +212,7 @@
     </section>
   </div>
 
+  <!-- 详情弹窗 -->
   <div class="modal-backdrop hidden" id="detail-modal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-header">
