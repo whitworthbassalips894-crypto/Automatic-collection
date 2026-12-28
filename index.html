@@ -243,17 +243,17 @@
           口径：对每个目标期 t，若第 t 期<strong>特码</strong>恰好落在第 <strong>t - L</strong> 期的 6 个平码号码中，算 1 次命中（不是“前 L 期窗口内”）。
         </p>
         <div class="field">
-          <label for="lag-input">间隔期数 L（1–30）</label>
+          <label for="lag-input">间隔期数 L（1–5）</label>
           <div class="inline-row">
-            <input type="number" id="lag-input" min="1" max="30" value="11" />
+            <input type="number" id="lag-input" min="1" max="5" value="1" />
             <button type="button" class="btn btn-primary" id="btn-calc-lag">计算</button>
           </div>
           <div class="preset-pills" id="lag-presets">
-            <button type="button" class="pill active" data-lag="11">L = 11（预设）</button>
-            <button type="button" class="pill" data-lag="10">L = 10（预设）</button>
-            <button type="button" class="pill" data-lag="1">L = 1</button>
+            <button type="button" class="pill active" data-lag="1">L = 1</button>
+            <button type="button" class="pill" data-lag="2">L = 2</button>
+            <button type="button" class="pill" data-lag="3">L = 3</button>
+            <button type="button" class="pill" data-lag="4">L = 4</button>
             <button type="button" class="pill" data-lag="5">L = 5</button>
-            <button type="button" class="pill" data-lag="20">L = 20</button>
           </div>
         </div>
       </div>
