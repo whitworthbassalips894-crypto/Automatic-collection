@@ -16,6 +16,7 @@
     allResults: [],
     dynamicN: 7,
     lag: 1,
+    extendedSearch: false,
     showAllRows: false,
     lastFilterSig: ''
   };
@@ -79,7 +80,10 @@
     }
     const singles = Core.buildSingleNumberGroups();
     const atomics = Core.buildAtomicGroups(state.zodiacMap);
-    const pairwise = Core.buildPairwiseGroups(atomics, { minIntersection: 2, maxUnion: 30 });
+    const pairwiseBase = state.extendedSearch
+      ? atomics
+      : atomics.filter(g => g.type === 'head' || g.type === 'tail' || g.type === 'zodiac');
+    const pairwise = Core.buildPairwiseGroups(pairwiseBase, { minIntersection: 2, maxUnion: 30 });
     const dynamicGroup = Core.buildDynamicTopOmittedGroup(state.draws, state.dynamicN);
 
     const groups = [...singles, ...atomics, ...pairwise, dynamicGroup, ...state.customGroups];
@@ -295,7 +299,8 @@
       el('filter-k-max').value.trim(),
       el('search-text').value.trim(),
       state.dynamicN,
-      state.customGroups.length
+      state.customGroups.length,
+      state.extendedSearch ? '1' : '0'
     ].join('|');
     if (filterSig !== state.lastFilterSig) {
       state.lastFilterSig = filterSig;
@@ -639,6 +644,16 @@
     if (loadMoreBtn) {
       loadMoreBtn.addEventListener('click', () => {
         state.showAllRows = true;
+        renderResults();
+      });
+    }
+
+    const extToggle = el('toggle-extended-search');
+    if (extToggle) {
+      extToggle.addEventListener('change', () => {
+        state.extendedSearch = Boolean(extToggle.checked);
+        state.showAllRows = false;
+        recomputeAll();
         renderResults();
       });
     }
