@@ -729,6 +729,55 @@
     };
   }
 
+  /**
+   * Compute dynamic Top-N omission series statistics chronologically.
+   * After all 49 numbers have appeared at least once, record the n-th largest
+   * omission (i - lastSeen[num]) at every draw index i.
+   */
+  function computeDynamicSeriesStats(draws, n) {
+    const list = normalizeDraws(draws);
+    const countN = Math.max(3, Math.min(15, Number(n) || 7));
+    const lastSeen = new Array(TOTAL_NUMBERS + 1).fill(-1);
+    let seenCount = 0;
+    const series = [];
+
+    for (let i = 0; i < list.length; i++) {
+      const sp = getSpecialNumber(list[i]);
+      if (Number.isInteger(sp) && sp >= 1 && sp <= TOTAL_NUMBERS) {
+        if (lastSeen[sp] === -1) seenCount++;
+        lastSeen[sp] = i;
+      }
+      if (seenCount === TOTAL_NUMBERS) {
+        const omits = [];
+        for (let num = 1; num <= TOTAL_NUMBERS; num++) {
+          omits.push(i - lastSeen[num]);
+        }
+        omits.sort((a, b) => b - a);
+        series.push(omits[countN - 1]);
+      }
+    }
+
+    if (series.length === 0) {
+      return { count: 0, current: null, median: null, mean: null, min: null, max: null, percentile: null };
+    }
+
+    const current = series[series.length - 1];
+    const sorted = series.slice().sort((a, b) => a - b);
+    const sum = sorted.reduce((acc, v) => acc + v, 0);
+    const leCount = sorted.filter(v => v <= current).length;
+    const percentile = Math.round((leCount / sorted.length) * 100);
+
+    return {
+      count: sorted.length,
+      current,
+      median: computeMedian(sorted),
+      mean: sum / sorted.length,
+      min: sorted[0],
+      max: sorted[sorted.length - 1],
+      percentile
+    };
+  }
+
   return {
     TOTAL_NUMBERS,
     ZODIAC_ORDER,
@@ -751,6 +800,7 @@
     buildPairwiseGroups,
     buildCustomGroup,
     buildDynamicTopOmittedGroup,
+    computeDynamicSeriesStats,
     computeGroupStats,
     computeLagFlatMatch,
     parseIssueKey,

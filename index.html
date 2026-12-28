@@ -49,14 +49,14 @@
       </div>
       <div class="thermo-grid">
         <div class="thermo-item">
-          <div class="thermo-label"><span class="status-dot red"></span>达到 &lt;1% 组合</div>
+          <div class="thermo-label"><span class="status-dot red"></span>原子组回望罕见 &lt;1%</div>
           <div class="thermo-value rare-num" id="kpi-rare-count">-</div>
           <div class="thermo-sub" id="kpi-total-searched">共搜索 - 个组合</div>
         </div>
         <div class="thermo-item">
-          <div class="thermo-label"><span class="status-dot amber"></span>原子组达标</div>
+          <div class="thermo-label"><span class="status-dot amber"></span>值得观察（原子组）</div>
           <div class="thermo-value" id="kpi-atomic-rare">-</div>
-          <div class="thermo-sub">字头/尾数/生肖/波色/单双/大小</div>
+          <div class="thermo-sub">预定义固定组 · 含已完成罕见空窗</div>
         </div>
         <div class="thermo-item">
           <div class="thermo-label"><span class="status-dot blue"></span>最久未出遗漏</div>
@@ -117,7 +117,7 @@
         <div class="glossary-item"><strong>每期命中率：</strong>下一期仍然恒为 <code>k/49</code>，不会因为空窗变长而变高。</div>
         <div class="glossary-item"><strong>多重比较提醒：</strong>搜索组合越多，越容易偶然撞见 &lt;1% 的罕见空窗，请理性看待。</div>
       </div>
-      <div class="guide-example">
+      <div class="guide-example" id="guide-example">
         <strong>举个例子（尾数9，5码）：</strong>已 <strong>76</strong> 期没出，回望概率约 <strong>0.028%</strong>（约 1 in 3,571），看起来很罕见；但下一期命中率依然只是 <strong>5/49 ≈ 10.2%</strong>。
       </div>
     </details>
@@ -231,6 +231,9 @@
               <tr><td colspan="8" class="empty-state">正在计算...</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="load-more-row hidden" id="load-more-row">
+          <button type="button" class="btn btn-sm" id="btn-load-more">加载更多</button>
         </div>
       </div>
     </section>

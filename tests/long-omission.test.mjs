@@ -178,3 +178,27 @@ test('assessObservability: classifies meaningful, descriptive-only, and selectio
   assert.equal(obsLag11.level, 'meaningful');
   assert.ok(obsLag11.reason.includes('不预测'));
 });
+
+test('computeDynamicSeriesStats matches Top7 and Top5 acceptance values', () => {
+  const s7 = Core.computeDynamicSeriesStats(draws, 7);
+  assert.equal(s7.count, 1538);
+  assert.equal(s7.current, 87);
+  assert.equal(s7.median, 95);
+  assert.equal(s7.min, 72);
+  assert.equal(s7.max, 134);
+  assert.equal(s7.percentile, 25);
+
+  const g7 = Core.buildDynamicTopOmittedGroup(draws, 7);
+  const stats7 = Core.computeGroupStats(draws, g7);
+  assert.equal(stats7.currentOmission, s7.current);
+
+  const s5 = Core.computeDynamicSeriesStats(draws, 5);
+  assert.equal(s5.current, 96);
+  assert.equal(s5.median, 110);
+  assert.equal(s5.min, 81);
+  assert.equal(s5.max, 163);
+
+  const g5 = Core.buildDynamicTopOmittedGroup(draws, 5);
+  const stats5 = Core.computeGroupStats(draws, g5);
+  assert.equal(stats5.currentOmission, s5.current);
+});

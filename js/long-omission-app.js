@@ -15,8 +15,14 @@
     customGroups: [],
     allResults: [],
     dynamicN: 7,
-    lag: 1
+    lag: 1,
+    showAllRows: false,
+    lastFilterSig: ''
   };
+
+  function effectiveRareProb(item) {
+    return item && item.type === 'dynamic' ? Infinity : item.rareProb;
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -78,14 +84,21 @@
 
     const groups = [...singles, ...atomics, ...pairwise, dynamicGroup, ...state.customGroups];
 
+    const dynamicSeries = Core.computeDynamicSeriesStats(state.draws, state.dynamicN);
+
     state.allResults = groups
       .map(g => {
         const stats = Core.computeGroupStats(state.draws, g);
         stats.obs = Core.assessObservability(g, stats);
+        if (g.type === 'dynamic') {
+          stats.dynamicSeries = dynamicSeries;
+        }
         return stats;
       })
       .sort((a, b) => {
-        if (a.rareProb !== b.rareProb) return a.rareProb - b.rareProb;
+        const pa = effectiveRareProb(a);
+        const pb = effectiveRareProb(b);
+        if (pa !== pb) return pa - pb;
         if (b.currentOmission !== a.currentOmission) return b.currentOmission - a.currentOmission;
         return a.k - b.k;
       });
@@ -145,7 +158,17 @@
     }
   }
 
+  function renderGuideExample() {
+    const box = el('guide-example');
+    if (!box) return;
+    const tail9 = state.allResults.find(x => x.id === 'tail-9')
+      || state.allResults.find(x => x.type === 'tail' && x.k === 5 && x.numbers.includes(29));
+    if (!tail9) return;
+    box.innerHTML = `<strong>举个例子（${escapeHtml(tail9.name)}，${tail9.k}码）：</strong>已 <strong>${tail9.currentOmission}</strong> 期没出，回望概率约 <strong>${fmtPct(tail9.rareProb, 3)}</strong>（${fmtOneInX(tail9.oneInX)}），看起来很罕见；但下一期命中率依然只是 <strong>${tail9.k}/49 ≈ ${fmtPct(tail9.hitProb, 1)}</strong>。`;
+  }
+
   function renderKpis() {
+    renderGuideExample();
     const totalSearched = state.allResults.length;
     const rareItems = state.allResults.filter(x => x.isRare99 && x.type !== 'dynamic');
     const atomicTypes = new Set(['head', 'tail', 'zodiac', 'color', 'parity', 'size']);
@@ -204,7 +227,7 @@
 
     const filtered = state.allResults.filter(item => {
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
-      if (rareFilter === 'rare' && !item.isRare99) return false;
+      if (rareFilter === 'rare' && (!item.isRare99 || item.type === 'dynamic')) return false;
       if (rareFilter === 'not-rare' && item.isRare99) return false;
       if (kMin !== null && Number.isFinite(kMin) && item.k < kMin) return false;
       if (kMax !== null && Number.isFinite(kMax) && item.k > kMax) return false;
@@ -217,15 +240,17 @@
     });
 
     filtered.sort((a, b) => {
+      const pa = effectiveRareProb(a);
+      const pb = effectiveRareProb(b);
       if (sortBy === 'omission') {
         if (b.currentOmission !== a.currentOmission) return b.currentOmission - a.currentOmission;
-        return a.rareProb - b.rareProb;
+        return pa - pb;
       }
       if (sortBy === 'k') {
         if (a.k !== b.k) return a.k - b.k;
-        return a.rareProb - b.rareProb;
+        return pa - pb;
       }
-      if (a.rareProb !== b.rareProb) return a.rareProb - b.rareProb;
+      if (pa !== pb) return pa - pb;
       return b.currentOmission - a.currentOmission;
     });
     return filtered;
@@ -262,8 +287,23 @@
     const totalRare = state.allResults.filter(x => x.isRare99 && x.type !== 'dynamic').length;
     const filtered = getFilteredResults();
 
+    const filterSig = [
+      typeFilter,
+      el('filter-rare').value,
+      el('sort-by').value,
+      el('filter-k-min').value.trim(),
+      el('filter-k-max').value.trim(),
+      el('search-text').value.trim(),
+      state.dynamicN,
+      state.customGroups.length
+    ].join('|');
+    if (filterSig !== state.lastFilterSig) {
+      state.lastFilterSig = filterSig;
+      state.showAllRows = false;
+    }
+
     el('summary-strip').innerHTML = `
-      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个达到回望罕见概率 &lt;1%（历史上少见；当前显示 <strong>${filtered.length}</strong> 条）</span>
+      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个达到回望罕见概率 &lt;1%（不含动态观察名单；当前显示 <strong>${filtered.length}</strong> 条）</span>
       <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与分类原因</span>
     `;
 
@@ -278,14 +318,28 @@
     }
 
     const tbody = el('result-tbody');
+    const loadMoreRow = el('load-more-row');
+    const loadMoreBtn = el('btn-load-more');
     if (!filtered.length) {
       tbody.innerHTML = '<tr><td colspan="8" class="empty-state">当前筛选条件下没有匹配的组合。</td></tr>';
+      if (loadMoreRow) loadMoreRow.classList.add('hidden');
       return;
     }
 
-    const displayItems = filtered.slice(0, 120);
+    const displayItems = state.showAllRows ? filtered : filtered.slice(0, 120);
+    const remaining = filtered.length - displayItems.length;
+    if (loadMoreRow && loadMoreBtn) {
+      if (remaining > 0) {
+        loadMoreBtn.textContent = `加载更多（还剩 ${remaining} 条）`;
+        loadMoreRow.classList.remove('hidden');
+      } else {
+        loadMoreRow.classList.add('hidden');
+      }
+    }
+
     tbody.innerHTML = displayItems.map(item => {
       const isDyn = item.type === 'dynamic';
+      const ds = item.dynamicSeries;
       const pctBar = item.thresholdOmission > 0
         ? Math.min(100, Math.round((item.currentOmission / item.thresholdOmission) * 100))
         : 0;
@@ -296,22 +350,26 @@
         ? `<span class="sub-human" style="font-size:0.76rem;">动态观察名单<br/>无统计信号</span>`
         : `<strong>${fmtPct(item.rareProb, item.rareProb < 0.001 ? 3 : 2)}</strong><span class="sub-human">${fmtOneInX(item.oneInX)}</span>`;
       const rowRareClass = (!isDyn && item.isRare99) ? 'is-rare' : '';
+      const rowMeta = isDyn && ds && ds.count > 0
+        ? `动态序列 · 当前约第${ds.percentile}百分位 · 中位${fmtNum(ds.median, 0)}期 · 范围${ds.min}–${ds.max}期`
+        : `理论均值 ${fmtNum(item.theoreticalMean)} 期 · 历史最长 ${item.gapStats.max ?? '-'} 期`;
+      const omitInner = isDyn
+        ? `<strong>${item.currentOmission}</strong> 期`
+        : `<strong>${item.currentOmission}</strong> 期
+            <div class="progress-track" title="达标阈值 ${item.thresholdOmission} 期">
+              <div class="progress-fill ${rowRareClass}" style="width:${pctBar}%"></div>
+            </div>`;
 
       return `
         <tr class="${rowRareClass}" data-id="${escapeHtml(item.id)}" tabindex="0">
           <td>
             <span class="row-name">${escapeHtml(item.name)}</span>
             <span class="badge badge-type">${escapeHtml(item.typeLabel)}</span>
-            <div class="row-meta">理论均值 ${fmtNum(item.theoreticalMean)} 期 · 历史最长 ${item.gapStats.max ?? '-'} 期</div>
+            <div class="row-meta">${rowMeta}</div>
           </td>
           <td>${renderObsBadge(item.obs)}</td>
           <td class="num">${item.k}</td>
-          <td class="num omit-cell">
-            <strong>${item.currentOmission}</strong> 期
-            <div class="progress-track" title="达标阈值 ${item.thresholdOmission} 期">
-              <div class="progress-fill ${rowRareClass}" style="width:${pctBar}%"></div>
-            </div>
-          </td>
+          <td class="num omit-cell">${omitInner}</td>
           <td class="num">${probCell}</td>
           <td class="num">
             ${fmtPct(item.hitProb, 1)}
@@ -339,18 +397,22 @@
   }
 
   function openModal(item) {
+    const isDyn = item.type === 'dynamic';
+    const ds = item.dynamicSeries;
     el('modal-title').textContent = `${item.name}（${item.k} 码）`;
     const ballsHtml = item.numbers.map(n => renderBall(n, 'sm')).join('');
     const gap = item.gapStats;
     const lcg = item.lastCompletedGap;
 
-    const lcgHtml = lcg
-      ? `<ul class="timeline">
-          <li class="gap-item"><strong>起始命中</strong> ${escapeHtml(lcg.startIssue)} ${renderBall(lcg.startSpecial, 'sm')}</li>
-          <li class="gap-item">中间空窗 <strong>${lcg.gapLength} 期</strong></li>
-          <li class="gap-item"><strong>结束命中</strong> ${escapeHtml(lcg.endIssue)}（${escapeHtml(lcg.endDate || '')}） ${renderBall(lcg.endSpecial, 'sm')}</li>
-        </ul>`
-      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">当前数据范围内不足 2 次命中，暂无完整空窗。</p>';
+    const lcgHtml = isDyn
+      ? `<p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">动态 Top ${item.topN || item.k} 的号码每期变化，不能用固定组合的历史间隔衡量。${ds && ds.count > 0 ? `历史序列共 <strong>${ds.count}</strong> 个时点：当前 <strong>${ds.current}</strong> 期（约第 <strong>${ds.percentile}</strong> 百分位），中位 <strong>${fmtNum(ds.median, 0)}</strong> 期，均值 <strong>${fmtNum(ds.mean, 1)}</strong> 期，范围 <strong>${ds.min}–${ds.max}</strong> 期。` : ''}</p>`
+      : (lcg
+        ? `<ul class="timeline">
+            <li class="gap-item"><strong>起始命中</strong> ${escapeHtml(lcg.startIssue)} ${renderBall(lcg.startSpecial, 'sm')}</li>
+            <li class="gap-item">中间空窗 <strong>${lcg.gapLength} 期</strong></li>
+            <li class="gap-item"><strong>结束命中</strong> ${escapeHtml(lcg.endIssue)}（${escapeHtml(lcg.endDate || '')}） ${renderBall(lcg.endSpecial, 'sm')}</li>
+          </ul>`
+        : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">当前数据范围内不足 2 次命中，暂无完整空窗。</p>');
 
     const hitsHtml = item.recentHits.length
       ? `<ul class="timeline">${item.recentHits.map(h => `
@@ -363,6 +425,52 @@
         `).join('')}</ul>`
       : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">暂无命中记录</p>';
 
+    const metricsHtml = isDyn && ds && ds.count > 0
+      ? `<div class="kpi-grid" style="margin-top:12px;margin-bottom:0;">
+          <div class="kpi-card">
+            <div class="kpi-label">当前遗漏</div>
+            <div class="kpi-value">${item.currentOmission}</div>
+            <div class="kpi-sub">动态观察名单（不适用达标阈值）</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">动态序列分位</div>
+            <div class="kpi-value" style="font-size:1.02rem;">约第 ${ds.percentile} 百分位</div>
+            <div class="kpi-sub">共 ${ds.count} 个历史时点 · 中位 ${fmtNum(ds.median, 0)} 期</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">动态序列范围</div>
+            <div class="kpi-value" style="font-size:1.02rem;">${ds.min}–${ds.max} 期</div>
+            <div class="kpi-sub">中位 ${fmtNum(ds.median, 0)} 期 · 当前 ${ds.current} 期</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">下期命中率</div>
+            <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
+            <div class="kpi-sub">${item.k}/49（不变）</div>
+          </div>
+        </div>`
+      : `<div class="kpi-grid" style="margin-top:12px;margin-bottom:0;">
+          <div class="kpi-card">
+            <div class="kpi-label">当前遗漏</div>
+            <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}">${item.currentOmission}</div>
+            <div class="kpi-sub">阈值 ${item.thresholdOmission} 期</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">回望罕见概率</div>
+            <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}" style="font-size:1.05rem;">${fmtPct(item.rareProb, 3)}</div>
+            <div class="kpi-sub">${fmtOneInX(item.oneInX)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">下期命中率</div>
+            <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
+            <div class="kpi-sub">${item.k}/49（不变）</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">已完成空窗</div>
+            <div class="kpi-value" style="font-size:1.05rem;">${fmtNum(gap.mean)}</div>
+            <div class="kpi-sub">中位 ${fmtNum(gap.median)} · 最长 ${gap.max ?? '-'}</div>
+          </div>
+        </div>`;
+
     el('modal-body').innerHTML = `
       <div class="detail-section" style="margin-top:0;padding-top:0;border-top:none;">
         <h4>为什么这样分类 ${renderObsBadge(item.obs)}</h4>
@@ -374,31 +482,10 @@
         <div class="ball-grid">${ballsHtml}</div>
       </div>
 
-      <div class="kpi-grid" style="margin-top:12px;margin-bottom:0;">
-        <div class="kpi-card">
-          <div class="kpi-label">当前遗漏</div>
-          <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}">${item.currentOmission}</div>
-          <div class="kpi-sub">阈值 ${item.thresholdOmission} 期</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">回望罕见概率</div>
-          <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}" style="font-size:1.05rem;">${fmtPct(item.rareProb, 3)}</div>
-          <div class="kpi-sub">${fmtOneInX(item.oneInX)}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">下期命中率</div>
-          <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
-          <div class="kpi-sub">${item.k}/49（不变）</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">已完成空窗</div>
-          <div class="kpi-value" style="font-size:1.05rem;">${fmtNum(gap.mean)}</div>
-          <div class="kpi-sub">中位 ${fmtNum(gap.median)} · 最长 ${gap.max ?? '-'}</div>
-        </div>
-      </div>
+      ${metricsHtml}
 
       <div class="detail-section">
-        <h4>最近一次完整空窗（不含当前未结束段）</h4>
+        <h4>${isDyn ? '动态序列说明' : '最近一次完整空窗（不含当前未结束段）'}</h4>
         ${lcgHtml}
       </div>
 
@@ -547,6 +634,14 @@
         renderLag();
       });
     });
+
+    const loadMoreBtn = el('btn-load-more');
+    if (loadMoreBtn) {
+      loadMoreBtn.addEventListener('click', () => {
+        state.showAllRows = true;
+        renderResults();
+      });
+    }
 
     el('btn-hero-detail').addEventListener('click', () => {
       if (state.heroItem) openModal(state.heroItem);
