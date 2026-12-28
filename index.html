@@ -26,50 +26,97 @@
           </div>
         </div>
       </div>
-      <div class="latest-draw-row" id="latest-draw-row">
-        <span class="latest-label">上期开奖：—</span>
+      <div class="latest-draw-row">
+        <div class="latest-balls-group" id="latest-draw-row">
+          <span class="latest-label">上期开奖：—</span>
+        </div>
+        <div class="wave-legend" aria-hidden="true">
+          <span><span class="wave-dot red"></span>红波</span>
+          <span><span class="wave-dot blue"></span>蓝波</span>
+          <span><span class="wave-dot green"></span>绿波</span>
+        </div>
       </div>
     </header>
 
-    <!-- 过期数据琥珀色提示条（按日期动态显示） -->
+    <!-- 过期数据琥珀色提示条 -->
     <div class="stale-banner hidden" id="stale-banner" role="status"></div>
 
-    <!-- 首屏结论 KPI 卡片 -->
-    <section class="kpi-grid" aria-label="核心结论">
-      <div class="kpi-card">
-        <div class="kpi-label">达到 &lt;1% 组合数</div>
-        <div class="kpi-value rare-num" id="kpi-rare-count">-</div>
-        <div class="kpi-sub" id="kpi-total-searched">共搜索 - 个组合</div>
+    <!-- 温度计式概览条 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>当前遗漏温度计</h2>
+        <span class="card-head-meta" id="thermo-meta">回望统计 · 不影响每期独立概率</span>
       </div>
-      <div class="kpi-card is-highlight">
-        <div class="kpi-label">当前最罕见组合</div>
-        <div class="kpi-value text-name" id="kpi-top-name">-</div>
-        <div class="kpi-sub" id="kpi-top-prob">回望概率 -</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">它的当前遗漏</div>
-        <div class="kpi-value" id="kpi-top-omit">-</div>
-        <div class="kpi-sub" id="kpi-top-last">上次命中 -</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">距 1% 阈值还差</div>
-        <div class="kpi-value" id="kpi-top-remain">-</div>
-        <div class="kpi-sub" id="kpi-top-next">下期命中率仍是 -</div>
+      <div class="thermo-grid">
+        <div class="thermo-item">
+          <div class="thermo-label"><span class="status-dot red"></span>达到 &lt;1% 组合</div>
+          <div class="thermo-value rare-num" id="kpi-rare-count">-</div>
+          <div class="thermo-sub" id="kpi-total-searched">共搜索 - 个组合</div>
+        </div>
+        <div class="thermo-item">
+          <div class="thermo-label"><span class="status-dot amber"></span>原子组达标</div>
+          <div class="thermo-value" id="kpi-atomic-rare">-</div>
+          <div class="thermo-sub">字头/尾数/生肖/波色/单双/大小</div>
+        </div>
+        <div class="thermo-item">
+          <div class="thermo-label"><span class="status-dot blue"></span>最久未出遗漏</div>
+          <div class="thermo-value" id="kpi-top-omit">-</div>
+          <div class="thermo-sub" id="kpi-top-last">上次命中 -</div>
+        </div>
+        <div class="thermo-item">
+          <div class="thermo-label"><span class="status-dot slate"></span>距 1% 阈值还差</div>
+          <div class="thermo-value" id="kpi-top-remain">-</div>
+          <div class="thermo-sub" id="kpi-top-next">下期命中率仍是 -</div>
+        </div>
       </div>
     </section>
 
-    <!-- 大白话口径说明（独立浅色提示卡） -->
+    <!-- 主推焦点卡片（当前最罕见组合 + 波色号码球） -->
+    <section class="card hero-card" id="hero-card">
+      <div class="card-head">
+        <h2>当前最罕见组合</h2>
+        <span class="card-head-meta" id="hero-badge-slot"></span>
+      </div>
+      <div class="hero-top">
+        <div class="hero-title" id="kpi-top-name">正在计算...</div>
+        <button type="button" class="btn btn-sm" id="btn-hero-detail">查看时间线详情</button>
+      </div>
+      <div class="hero-balls" id="hero-balls"></div>
+      <div class="hero-metrics">
+        <div class="hero-metric">
+          <div class="hero-metric-label">当前遗漏</div>
+          <div class="hero-metric-value rare-num" id="hero-omit">-</div>
+        </div>
+        <div class="hero-metric">
+          <div class="hero-metric-label">回望罕见概率</div>
+          <div class="hero-metric-value rare-num" id="hero-prob">-</div>
+        </div>
+        <div class="hero-metric">
+          <div class="hero-metric-label">下期命中率（不变）</div>
+          <div class="hero-metric-value" id="hero-hitprob">-</div>
+        </div>
+        <div class="hero-metric">
+          <div class="hero-metric-label">1% 阈值期数</div>
+          <div class="hero-metric-value" id="hero-threshold">-</div>
+        </div>
+      </div>
+      <p class="hero-footnote" id="hero-footnote">
+        回望罕见概率仅衡量这段空窗已经发生的罕见程度，<strong>不是</strong>下期命中率。
+      </p>
+    </section>
+
+    <!-- 术语说明（双栏简洁折叠卡） -->
     <details class="guide-card" open>
       <summary>
-        <span>口径说明：看懂 3 个核心指标</span>
-        <span style="font-size:0.78rem;color:var(--muted);">点击折叠/展开</span>
+        <span>怎么看这个页面 · 术语说明</span>
+        <span style="font-size:0.76rem;color:var(--muted);">折叠 / 展开</span>
       </summary>
-      <ul>
-        <li><strong>当前遗漏</strong>：已经连续多少期特码没落在这一组里。</li>
-        <li><strong>回望罕见概率</strong>：<code>(1 - k/49)^当前遗漏</code>，即“这段空窗已经发生的罕见程度”。低于 1% 仅代表历史上少见，<strong>不代表该开了</strong>。</li>
-        <li><strong>每期命中率</strong>：下一期仍然只是 <code>k/49</code>，不会因为空窗变长而变高。</li>
-        <li><strong>多重比较提醒</strong>：搜索的组合越多，越容易偶然撞见 &lt;1% 的罕见空窗，请理性看待。</li>
-      </ul>
+      <div class="glossary-grid">
+        <div class="glossary-item"><strong>当前遗漏：</strong>已经连续多少期特码没落在这一组里。</div>
+        <div class="glossary-item"><strong>回望罕见概率：</strong><code>(1 - k/49)^当前遗漏</code>，衡量这段空窗已发生的罕见程度；&lt;1% 不代表该开了。</div>
+        <div class="glossary-item"><strong>每期命中率：</strong>下一期仍然恒为 <code>k/49</code>，不会因为空窗变长而变高。</div>
+        <div class="glossary-item"><strong>多重比较提醒：</strong>搜索组合越多，越容易偶然撞见 &lt;1% 的罕见空窗，请理性看待。</div>
+      </div>
       <div class="guide-example">
         <strong>举个例子（尾数9，5码）：</strong>已 <strong>76</strong> 期没出，回望概率约 <strong>0.028%</strong>（约 1 in 3,571），看起来很罕见；但下一期命中率依然只是 <strong>5/49 ≈ 10.2%</strong>。
       </div>
