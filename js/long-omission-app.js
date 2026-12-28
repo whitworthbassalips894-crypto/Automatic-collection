@@ -107,14 +107,22 @@
 
     meta.innerHTML = `数据截至 <strong>${escapeHtml(issueId)}</strong>（<strong>${escapeHtml(latest.date || '')}</strong>）· 共 <strong>${state.draws.length}</strong> 期 · ${escapeHtml(state.yearZodiac || '-')}年`;
 
-    const normalBalls = normals.map(n => renderBall(n)).join('');
+    const normalBalls = normals.map((n, i) => `
+      <span class="ball-with-pos">
+        ${renderBall(n)}
+        <span class="ball-pos">正${i + 1}</span>
+      </span>
+    `).join('');
     const specialBall = `
-      <span class="ball-special-wrap">
-        ${renderBall(sp)}
-        <span class="ball-special-tag">特${spZ ? '·' + escapeHtml(spZ) : ''}</span>
+      <span class="ball-with-pos">
+        <span class="ball-special-wrap">
+          ${renderBall(sp)}
+          <span class="ball-special-tag">特${spZ ? '·' + escapeHtml(spZ) : ''}</span>
+        </span>
+        <span class="ball-pos">特码</span>
       </span>
     `;
-    row.innerHTML = `<span class="latest-label">上期开奖 (${escapeHtml(issueId)})：</span>${normalBalls}<span class="plus-sep">+</span>${specialBall}`;
+    row.innerHTML = `<span class="latest-label">上期开奖 · ${escapeHtml(issueId)} (${escapeHtml(latest.date || '')})</span>${normalBalls}<span class="plus-sep">+</span>${specialBall}`;
 
     // Stale data check
     if (latest.date) {
@@ -136,21 +144,39 @@
   function renderKpis() {
     const totalSearched = state.allResults.length;
     const rareItems = state.allResults.filter(x => x.isRare99);
+    const atomicTypes = new Set(['head', 'tail', 'zodiac', 'color', 'parity', 'size']);
+    const atomicRare = rareItems.filter(x => atomicTypes.has(x.type));
     const top = state.allResults[0] || null;
 
     el('kpi-rare-count').textContent = `${rareItems.length} 个`;
     el('kpi-total-searched').textContent = `共搜索 ${totalSearched} 个组合`;
+    el('kpi-atomic-rare').textContent = `${atomicRare.length} 个`;
 
+    const heroCard = el('hero-card');
     if (top) {
-      el('kpi-top-name').textContent = top.name;
-      el('kpi-top-prob').textContent = `回望概率 ${fmtPct(top.rareProb, top.rareProb < 0.001 ? 3 : 2)}（${fmtOneInX(top.oneInX)}）`;
+      heroCard.classList.toggle('is-rare', top.isRare99);
+      el('hero-badge-slot').innerHTML = renderStatusBadge(top);
+      el('kpi-top-name').textContent = `${top.name}（${top.k} 码）`;
+      el('hero-balls').innerHTML = top.numbers.map(n => renderBall(n, 'lg')).join('');
+      el('hero-omit').textContent = `${top.currentOmission} 期`;
+      el('hero-prob').textContent = fmtPct(top.rareProb, top.rareProb < 0.001 ? 3 : 2);
+      el('hero-hitprob').textContent = `${fmtPct(top.hitProb, 1)} (${top.k}/49)`;
+      el('hero-threshold').textContent = `${top.thresholdOmission} 期`;
+      el('hero-footnote').innerHTML = `<strong>${escapeHtml(top.name)}</strong> 已连续 <strong>${top.currentOmission}</strong> 期未出（${fmtOneInX(top.oneInX)}），上次命中 ${top.lastHit ? `<strong>${escapeHtml(top.lastHit.issue)}</strong> 特码 ${Core.pad2(top.lastHit.special)}` : '范围内未命中'}；但下一期命中概率依然只是 <strong>${top.k}/49（${fmtPct(top.hitProb, 1)}）</strong>。`;
+
       el('kpi-top-omit').textContent = `${top.currentOmission} 期`;
       el('kpi-top-last').textContent = top.lastHit ? `上次 ${top.lastHit.issue}（${Core.pad2(top.lastHit.special)}）` : '范围内未命中';
       el('kpi-top-remain').textContent = top.isRare99 ? '已达标' : `${top.remainingToThreshold} 期`;
       el('kpi-top-next').textContent = `下期命中率仍是 ${top.k}/49（${fmtPct(top.hitProb, 1)}）`;
     } else {
+      heroCard.classList.remove('is-rare');
+      el('hero-badge-slot').innerHTML = '';
       el('kpi-top-name').textContent = '-';
-      el('kpi-top-prob').textContent = '-';
+      el('hero-balls').innerHTML = '';
+      el('hero-omit').textContent = '-';
+      el('hero-prob').textContent = '-';
+      el('hero-hitprob').textContent = '-';
+      el('hero-threshold').textContent = '-';
       el('kpi-top-omit').textContent = '-';
       el('kpi-top-last').textContent = '-';
       el('kpi-top-remain').textContent = '-';
@@ -476,6 +502,10 @@
         updateLagPills();
         renderLag();
       });
+    });
+
+    el('btn-hero-detail').addEventListener('click', () => {
+      if (state.allResults.length > 0) openModal(state.allResults[0]);
     });
 
     el('modal-close').addEventListener('click', closeModal);
