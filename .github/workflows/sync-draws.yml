@@ -1,0 +1,45 @@
+name: Sync Draws Data
+
+on:
+  schedule:
+    # 北京时间 21:34 起晚间多次重试（UTC+8 换算为 UTC）
+    - cron: '34 13 * * *'
+    - cron: '45 13 * * *'
+    - cron: '0 14 * * *'
+    - cron: '30 14 * * *'
+    - cron: '0 15 * * *'
+    # 次日北京时间 00:15 兜底
+    - cron: '15 16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Merge draws from Number-selection-tool
+        id: merge
+        run: node scripts/sync-draws.mjs
+
+      - name: Commit and push if updated
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/draws.json
+          if git diff --cached --quiet; then
+            echo "No staged changes, skipping commit."
+          else
+            git commit -m "chore(data): sync draws to ${{ steps.merge.outputs.latest_id }}"
+            git push
+          fi
