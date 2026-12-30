@@ -17,9 +17,45 @@
     dynamicN: 7,
     lag: 1,
     extendedSearch: false,
+    hotWindow: 100,
     showAllRows: false,
     lastFilterSig: ''
   };
+
+  const ALL_TYPES = ['single', 'head', 'tail', 'zodiac', 'color', 'parity', 'size', 'union', 'intersection', 'dynamic', 'custom'];
+
+  function getSelectedTypes() {
+    const box = el('type-multi');
+    if (!box) return new Set(ALL_TYPES);
+    const checked = Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
+    return new Set(checked);
+  }
+
+  function syncTypeControls() {
+    const selected = getSelectedTypes();
+    const seg = el('type-seg');
+    if (seg) {
+      seg.querySelectorAll('.seg-btn').forEach(btn => {
+        const t = btn.getAttribute('data-type');
+        if (t === 'all') {
+          btn.classList.toggle('active', selected.size === ALL_TYPES.length);
+        } else {
+          btn.classList.toggle('active', selected.has(t));
+        }
+      });
+    }
+    const hint = el('type-multi-hint');
+    if (hint) hint.textContent = `已选 ${selected.size} / ${ALL_TYPES.length} 种`;
+  }
+
+  function setSelectedTypes(types) {
+    const box = el('type-multi');
+    if (!box) return;
+    box.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = types.has(cb.value);
+    });
+    syncTypeControls();
+  }
 
   function effectiveRareProb(item) {
     return item && item.type === 'dynamic' ? Infinity : item.rareProb;
@@ -67,6 +103,40 @@
     return '约 1 in ' + x.toFixed(1);
   }
 
+  function fmtPValue(p) {
+    if (!Number.isFinite(p)) return '-';
+    if (p < 0.001) return p.toExponential(1);
+    if (p < 0.01) return p.toFixed(3);
+    if (p < 0.1) return p.toFixed(3);
+    return p.toFixed(2);
+  }
+
+  function renderHotBadge(item) {
+    const hot = item && item.hot;
+    if (!hot) return '';
+    if (item.type === 'dynamic') {
+      return '<span class="badge badge-obs-selection">热度仅观察</span>';
+    }
+    if (hot.isHot) return '<span class="badge badge-hot">过热异常</span>';
+    if (hot.isWarm) return '<span class="badge badge-warm">偏热</span>';
+    return '';
+  }
+
+  function renderHotCell(item) {
+    const hot = item && item.hot;
+    if (!hot) return '<span style="color:var(--muted);">-</span>';
+    const badge = renderHotBadge(item);
+    const detail = `${hot.hits}/${fmtNum(hot.expected, 1)} 次 · ${fmtNum(hot.ratio, 2)}×`;
+    const pText = `p=${fmtPValue(hot.pValue)}`;
+    if (item.type === 'dynamic') {
+      return `<span class="sub-human">${detail}<br/>仅观察名单</span>`;
+    }
+    if (hot.isHot || hot.isWarm) {
+      return `${badge}<span class="sub-human">${detail} · ${pText}</span>`;
+    }
+    return `<span class="sub-human">${detail} · ${pText}</span>`;
+  }
+
   function setSyncPill(stateClass, text) {
     const pill = el('sync-status');
     pill.className = 'sync-pill ' + stateClass;
@@ -94,6 +164,8 @@
       .map(g => {
         const stats = Core.computeGroupStats(state.draws, g);
         stats.obs = Core.assessObservability(g, stats);
+        stats.hot = Core.computeHotStats(state.draws, g, state.hotWindow);
+        stats.hotObs = Core.assessHotness(g, stats.hot);
         if (g.type === 'dynamic') {
           stats.dynamicSeries = dynamicSeries;
         }
@@ -165,10 +237,13 @@
   function renderGuideExample() {
     const box = el('guide-example');
     if (!box) return;
-    const tail9 = state.allResults.find(x => x.id === 'tail-9')
-      || state.allResults.find(x => x.type === 'tail' && x.k === 5 && x.numbers.includes(29));
-    if (!tail9) return;
-    box.innerHTML = `<strong>举个例子（${escapeHtml(tail9.name)}，${tail9.k}码）：</strong>已 <strong>${tail9.currentOmission}</strong> 期没出，回望概率约 <strong>${fmtPct(tail9.rareProb, 3)}</strong>（${fmtOneInX(tail9.oneInX)}），看起来很罕见；但下一期命中率依然只是 <strong>${tail9.k}/49 ≈ ${fmtPct(tail9.hitProb, 1)}</strong>。`;
+    const atomicTypes = new Set(['head', 'tail', 'zodiac', 'color', 'parity', 'size']);
+    const example = state.allResults
+      .filter(x => atomicTypes.has(x.type))
+      .slice()
+      .sort((a, b) => a.rareProb - b.rareProb)[0];
+    if (!example) return;
+    box.innerHTML = `<strong>举个例子（${escapeHtml(example.name)}，${example.k}码）：</strong>已 <strong>${example.currentOmission}</strong> 期没出，回望概率约 <strong>${fmtPct(example.rareProb, 3)}</strong>（${fmtOneInX(example.oneInX)}）；但下一期命中率依然只是 <strong>${example.k}/49 ≈ ${fmtPct(example.hitProb, 1)}</strong>，不会因为空窗变长而升高。`;
   }
 
   function renderKpis() {
@@ -178,6 +253,8 @@
     const atomicTypes = new Set(['head', 'tail', 'zodiac', 'color', 'parity', 'size']);
     const atomicRare = state.allResults.filter(x => atomicTypes.has(x.type) && x.isRare99);
     const atomicMeaningful = state.allResults.filter(x => atomicTypes.has(x.type) && x.obs && x.obs.level === 'meaningful');
+    const hotItems = state.allResults.filter(x => x.hot && x.hot.isHot && x.type !== 'dynamic');
+    const warmItems = state.allResults.filter(x => x.hot && x.hot.isWarm && x.type !== 'dynamic');
     // First-screen hero strictly prioritizes A-class predefined ongoing rare gaps, never dynamic TopN
     const top = atomicRare[0] || atomicMeaningful[0] || state.allResults.find(x => x.type !== 'dynamic' && x.type !== 'union' && x.type !== 'intersection') || state.allResults[0] || null;
     state.heroItem = top;
@@ -185,6 +262,12 @@
     el('kpi-rare-count').textContent = `${atomicRare.length} 个`;
     el('kpi-total-searched').textContent = `A类原子组达标（全部搜索 ${totalSearched} 组）`;
     el('kpi-atomic-rare').textContent = `${atomicMeaningful.length} 个`;
+    const hotCountEl = el('kpi-hot-count');
+    if (hotCountEl) hotCountEl.textContent = `${hotItems.length} 个`;
+    const hotSubEl = el('kpi-hot-sub');
+    if (hotSubEl) hotSubEl.textContent = `偏热（p<5%）${warmItems.length} 个 · 近${state.hotWindow}期窗口`;
+    const hotLabelEl = el('kpi-hot-label');
+    if (hotLabelEl) hotLabelEl.innerHTML = `<span class="status-dot orange"></span>过热异常（近${state.hotWindow}期 p<1%）`;
 
     const heroCard = el('hero-card');
     if (top) {
@@ -219,7 +302,7 @@
   }
 
   function getFilteredResults() {
-    const typeFilter = el('filter-type').value;
+    const selectedTypes = getSelectedTypes();
     const rareFilter = el('filter-rare').value;
     const kMinRaw = el('filter-k-min').value.trim();
     const kMaxRaw = el('filter-k-max').value.trim();
@@ -230,8 +313,10 @@
     const kMax = kMaxRaw ? Number(kMaxRaw) : null;
 
     const filtered = state.allResults.filter(item => {
-      if (typeFilter !== 'all' && item.type !== typeFilter) return false;
+      if (!selectedTypes.has(item.type)) return false;
       if (rareFilter === 'rare' && (!item.isRare99 || item.type === 'dynamic')) return false;
+      if (rareFilter === 'hot' && (!item.hot || !item.hot.isHot || item.type === 'dynamic')) return false;
+      if (rareFilter === 'warm' && (!item.hot || !item.hot.isWarm || item.type === 'dynamic')) return false;
       if (rareFilter === 'not-rare' && item.isRare99) return false;
       if (kMin !== null && Number.isFinite(kMin) && item.k < kMin) return false;
       if (kMax !== null && Number.isFinite(kMax) && item.k > kMax) return false;
@@ -248,6 +333,18 @@
       const pb = effectiveRareProb(b);
       if (sortBy === 'omission') {
         if (b.currentOmission !== a.currentOmission) return b.currentOmission - a.currentOmission;
+        return pa - pb;
+      }
+      if (sortBy === 'hotP') {
+        const ha = a.hot ? a.hot.pValue : 1;
+        const hb = b.hot ? b.hot.pValue : 1;
+        if (ha !== hb) return ha - hb;
+        return pa - pb;
+      }
+      if (sortBy === 'hotRatio') {
+        const ra = a.hot ? a.hot.ratio : 0;
+        const rb = b.hot ? b.hot.ratio : 0;
+        if (rb !== ra) return rb - ra;
         return pa - pb;
       }
       if (sortBy === 'k') {
@@ -286,21 +383,26 @@
 
   function renderResults() {
     renderKpis();
-    const typeFilter = el('filter-type').value;
+    const selectedTypes = getSelectedTypes();
     const totalSearched = state.allResults.length;
     const totalRare = state.allResults.filter(x => x.isRare99 && x.type !== 'dynamic').length;
+    const totalHot = state.allResults.filter(x => x.hot && x.hot.isHot && x.type !== 'dynamic').length;
+    const totalWarm = state.allResults.filter(x => x.hot && x.hot.isWarm && x.type !== 'dynamic').length;
     const filtered = getFilteredResults();
+    const rareFilterVal = el('filter-rare').value;
+    const sortByVal = el('sort-by').value;
 
     const filterSig = [
-      typeFilter,
-      el('filter-rare').value,
-      el('sort-by').value,
+      Array.from(selectedTypes).sort().join(','),
+      rareFilterVal,
+      sortByVal,
       el('filter-k-min').value.trim(),
       el('filter-k-max').value.trim(),
       el('search-text').value.trim(),
       state.dynamicN,
       state.customGroups.length,
-      state.extendedSearch ? '1' : '0'
+      state.extendedSearch ? '1' : '0',
+      state.hotWindow
     ].join('|');
     if (filterSig !== state.lastFilterSig) {
       state.lastFilterSig = filterSig;
@@ -308,25 +410,45 @@
     }
 
     el('summary-strip').innerHTML = `
-      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个达到回望罕见概率 &lt;1%（不含动态观察名单；当前显示 <strong>${filtered.length}</strong> 条）</span>
+      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个冷罕见 &lt;1%、<strong style="color:#ea580c;">${totalHot}</strong> 个过热异常 p&lt;1%（均不含动态观察名单；当前显示 <strong>${filtered.length}</strong> 条）</span>
       <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与分类原因</span>
     `;
 
     const mcBanner = el('mc-banner');
-    if (typeFilter === 'union' || typeFilter === 'intersection' || typeFilter === 'all') {
+    if (selectedTypes.has('union') || selectedTypes.has('intersection')) {
       const pairCount = state.allResults.filter(x => x.type === 'union' || x.type === 'intersection').length;
       const expected = (pairCount / 100).toFixed(1);
-      mcBanner.innerHTML = `<strong>多重比较提醒：</strong>两两并集/交集共搜索 <strong>${pairCount}</strong> 个组合，按回望罕见概率 &lt;1% 门槛纯随机期望约 <strong>${expected}</strong> 个达标，筛出的只是搜索结果，无统计信号意义。`;
+      mcBanner.innerHTML = `<strong>多重比较提醒：</strong>两两并集/交集共搜索 <strong>${pairCount}</strong> 个组合，按回望罕见概率 &lt;1% 门槛纯随机期望约 <strong>${expected}</strong> 个达标，筛出的只是搜索结果，无统计信号意义。冷过热同理：并集/交集的过热命中也不能当信号。`;
       mcBanner.classList.remove('hidden');
     } else {
       mcBanner.classList.add('hidden');
+    }
+
+    const hotBanner = el('hot-banner');
+    if (hotBanner) {
+      const showHotBanner = rareFilterVal === 'hot' || rareFilterVal === 'warm'
+        || sortByVal === 'hotP' || sortByVal === 'hotRatio' || totalHot > 0;
+      if (showHotBanner) {
+        const hottest = state.allResults
+          .filter(x => x.hot && x.type !== 'dynamic')
+          .slice()
+          .sort((a, b) => a.hot.pValue - b.hot.pValue)[0];
+        const topText = hottest
+          ? `当前最热：<strong>${escapeHtml(hottest.name)}</strong>（近 ${state.hotWindow} 期命中 ${hottest.hot.hits} 次，期望约 ${fmtNum(hottest.hot.expected, 1)} 次，倍率 ${fmtNum(hottest.hot.ratio, 2)}×，p=${fmtPValue(hottest.hot.pValue)}）`
+          : '';
+        hotBanner.innerHTML = `<strong>🔥 过热异常提醒：</strong>近 <strong>${state.hotWindow}</strong> 期窗口内共 <strong>${totalHot}</strong> 个组合过热（p&lt;1%）、<strong>${totalWarm}</strong> 个偏热（p&lt;5%）。${topText} 过热只描述近期命中次数高于期望 <code>窗口×k/49</code>，不改变每期命中率 <code>k/49</code>，也不预测热势延续或转冷。`;
+        hotBanner.classList.remove('hidden');
+      } else {
+        hotBanner.classList.add('hidden');
+      }
     }
 
     const tbody = el('result-tbody');
     const loadMoreRow = el('load-more-row');
     const loadMoreBtn = el('btn-load-more');
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">当前筛选条件下没有匹配的组合。</td></tr>';
+      const emptyHint = selectedTypes.size === 0 ? '尚未勾选任何组合类型，请在上方勾选至少一种类型。' : '当前筛选条件下没有匹配的组合。';
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">${emptyHint}</td></tr>`;
       if (loadMoreRow) loadMoreRow.classList.add('hidden');
       return;
     }
@@ -355,6 +477,8 @@
         ? `<span class="sub-human" style="font-size:0.76rem;">动态观察名单<br/>无统计信号</span>`
         : `<strong>${fmtPct(item.rareProb, item.rareProb < 0.001 ? 3 : 2)}</strong><span class="sub-human">${fmtOneInX(item.oneInX)}</span>`;
       const rowRareClass = (!isDyn && item.isRare99) ? 'is-rare' : '';
+      const rowHotClass = (!isDyn && item.hot && item.hot.isHot) ? 'is-hot' : '';
+      const rowClass = [rowRareClass, rowHotClass].filter(Boolean).join(' ');
       const rowMeta = isDyn && ds && ds.count > 0
         ? `动态序列 · 当前约第${ds.percentile}百分位 · 中位${fmtNum(ds.median, 0)}期 · 范围${ds.min}–${ds.max}期`
         : `理论均值 ${fmtNum(item.theoreticalMean)} 期 · 历史最长 ${item.gapStats.max ?? '-'} 期`;
@@ -366,13 +490,13 @@
             </div>`;
 
       return `
-        <tr class="${rowRareClass}" data-id="${escapeHtml(item.id)}" tabindex="0">
+        <tr class="${rowClass}" data-id="${escapeHtml(item.id)}" tabindex="0">
           <td>
             <span class="row-name">${escapeHtml(item.name)}</span>
             <span class="badge badge-type">${escapeHtml(item.typeLabel)}</span>
             <div class="row-meta">${rowMeta}</div>
           </td>
-          <td>${renderObsBadge(item.obs)}</td>
+          <td>${renderObsBadge(item.obs)}${renderHotBadge(item)}</td>
           <td class="num">${item.k}</td>
           <td class="num omit-cell">${omitInner}</td>
           <td class="num">${probCell}</td>
@@ -381,6 +505,7 @@
             <span class="sub-human">${item.k}/49</span>
           </td>
           <td>${renderStatusBadge(item)}</td>
+          <td class="num">${renderHotCell(item)}</td>
           <td>${lastHitText}</td>
         </tr>
       `;
@@ -476,11 +601,43 @@
           </div>
         </div>`;
 
+    const hot = item.hot;
+    const hotObs = item.hotObs;
+    const hotSectionHtml = hot ? `
+      <div class="detail-section">
+        <h4>近期热度（近 ${hot.window} 期） ${renderHotBadge(item)}</h4>
+        <p style="margin:0 0 10px;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(hotObs ? hotObs.reason : '')}</p>
+        <div class="kpi-grid" style="margin:0;">
+          <div class="kpi-card">
+            <div class="kpi-label">实际命中 / 期望</div>
+            <div class="kpi-value" style="font-size:1.05rem;">${hot.hits} / ${fmtNum(hot.expected, 1)}</div>
+            <div class="kpi-sub">窗口 ${hot.window} 期 × ${item.k}/49</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">热度倍率</div>
+            <div class="kpi-value" style="font-size:1.05rem;color:${hot.isHot ? '#ea580c' : 'inherit'};">${fmtNum(hot.ratio, 2)}×</div>
+            <div class="kpi-sub">观察率 ${fmtPct(hot.observedRate, 1)} vs 期望 ${fmtPct(hot.expectedRate, 1)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">过热 p 值</div>
+            <div class="kpi-value" style="font-size:1.05rem;color:${hot.isHot ? '#ea580c' : 'inherit'};">${fmtPValue(hot.pValue)}</div>
+            <div class="kpi-sub">二项上尾 P(X≥${hot.hits}) · &lt;1% 为过热</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">下期命中率（不变）</div>
+            <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
+            <div class="kpi-sub">${item.k}/49 · 热不改变概率</div>
+          </div>
+        </div>
+      </div>` : '';
+
     el('modal-body').innerHTML = `
       <div class="detail-section" style="margin-top:0;padding-top:0;border-top:none;">
         <h4>为什么这样分类 ${renderObsBadge(item.obs)}</h4>
         <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(item.obs ? item.obs.reason : '')}</p>
       </div>
+
+      ${hotSectionHtml}
 
       <div class="detail-section">
         <h4>包含号码</h4>
@@ -556,12 +713,6 @@
     `;
   }
 
-  function syncSegButtons(typeValue) {
-    el('type-seg').querySelectorAll('.seg-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-type') === typeValue);
-    });
-  }
-
   function bindEvents() {
     el('tab-omission').addEventListener('click', () => {
       el('tab-omission').classList.add('active');
@@ -581,16 +732,49 @@
     el('type-seg').querySelectorAll('.seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const t = btn.getAttribute('data-type');
-        el('filter-type').value = t;
-        syncSegButtons(t);
+        if (t === 'all') {
+          setSelectedTypes(new Set(ALL_TYPES));
+        } else {
+          const next = getSelectedTypes();
+          if (next.has(t)) next.delete(t);
+          else next.add(t);
+          setSelectedTypes(next);
+        }
         renderResults();
       });
     });
 
-    el('filter-type').addEventListener('change', () => {
-      syncSegButtons(el('filter-type').value);
-      renderResults();
-    });
+    const typeMulti = el('type-multi');
+    if (typeMulti) {
+      typeMulti.addEventListener('change', () => {
+        syncTypeControls();
+        renderResults();
+      });
+    }
+    const btnTypeAll = el('btn-type-all');
+    if (btnTypeAll) {
+      btnTypeAll.addEventListener('click', () => {
+        setSelectedTypes(new Set(ALL_TYPES));
+        renderResults();
+      });
+    }
+    const btnTypeClear = el('btn-type-clear');
+    if (btnTypeClear) {
+      btnTypeClear.addEventListener('click', () => {
+        setSelectedTypes(new Set());
+        renderResults();
+      });
+    }
+
+    const hotWindowSel = el('hot-window');
+    if (hotWindowSel) {
+      hotWindowSel.addEventListener('change', () => {
+        state.hotWindow = Number(hotWindowSel.value) || 100;
+        state.showAllRows = false;
+        recomputeAll();
+        renderResults();
+      });
+    }
 
     ['filter-rare', 'sort-by', 'filter-k-min', 'filter-k-max', 'search-text'].forEach(id => {
       el(id).addEventListener('input', renderResults);
@@ -616,8 +800,7 @@
         state.customGroups.push(group);
       }
       el('custom-input').value = '';
-      el('filter-type').value = 'custom';
-      syncSegButtons('custom');
+      setSelectedTypes(new Set(['custom']));
       recomputeAll();
       renderResults();
     });
@@ -725,6 +908,7 @@
 
   async function init() {
     bindEvents();
+    syncTypeControls();
     el('btn-sync-now').addEventListener('click', syncFromRemote);
     try {
       const resp = await fetch(`data/draws.json?t=${Date.now()}`, { cache: 'no-store' });
@@ -740,7 +924,7 @@
       renderResults();
     } catch (err) {
       el('data-meta').innerHTML = `<span style="color:var(--danger);">读取 data/draws.json 失败：${escapeHtml(err.message)}</span>`;
-      el('result-tbody').innerHTML = '<tr><td colspan="7" class="empty-state">请通过本地 HTTP 服务打开本页面。</td></tr>';
+      el('result-tbody').innerHTML = '<tr><td colspan="9" class="empty-state">请通过本地 HTTP 服务打开本页面。</td></tr>';
     }
   }
 

@@ -68,6 +68,11 @@
           <div class="thermo-value" id="kpi-top-remain">-</div>
           <div class="thermo-sub" id="kpi-top-next">下期命中率仍是 -</div>
         </div>
+        <div class="thermo-item">
+          <div class="thermo-label" id="kpi-hot-label"><span class="status-dot orange"></span>过热异常（近100期 p&lt;1%）</div>
+          <div class="thermo-value hot-num" id="kpi-hot-count">-</div>
+          <div class="thermo-sub" id="kpi-hot-sub">偏热（p&lt;5%）- 个</div>
+        </div>
       </div>
     </section>
 
@@ -115,7 +120,8 @@
         <div class="glossary-item"><strong>当前遗漏：</strong>已经连续多少期特码没落在这一组里。</div>
         <div class="glossary-item"><strong>回望罕见概率：</strong><code>(1 - k/49)^当前遗漏</code>，衡量这段空窗已发生的罕见程度；&lt;1% 不代表该开了。</div>
         <div class="glossary-item"><strong>每期命中率：</strong>下一期仍然恒为 <code>k/49</code>，不会因为空窗变长而变高。</div>
-        <div class="glossary-item"><strong>多重比较提醒：</strong>搜索组合越多，越容易偶然撞见 &lt;1% 的罕见空窗，请理性看待。</div>
+        <div class="glossary-item"><strong>过热异常：</strong>近 N 期命中次数显著高于期望 <code>N×k/49</code>（二项上尾 p&lt;1%），只描述近期偏热，不预测下期延续。</div>
+        <div class="glossary-item"><strong>多重比较提醒：</strong>搜索组合越多，越容易偶然撞见 &lt;1% 的罕见空窗或过热，请理性看待。</div>
       </div>
       <div class="guide-example" id="guide-example">
         <strong>举个例子（尾数9，5码）：</strong>已 <strong>76</strong> 期没出，回望概率约 <strong>0.028%</strong>（约 1 in 3,571），看起来很罕见；但下一期命中率依然只是 <strong>5/49 ≈ 10.2%</strong>。
@@ -130,43 +136,52 @@
     <!-- 主面板：筛选 + 表格 -->
     <section id="panel-omission">
       <div class="card toolbar-card">
-        <div class="seg-group" id="type-seg" role="group" aria-label="组合类型快捷切换">
+        <div class="seg-group" id="type-seg" role="group" aria-label="组合类型快捷多选（点击切换）">
           <button type="button" class="seg-btn active" data-type="all">全部</button>
-          <button type="button" class="seg-btn" data-type="single">单号</button>
-          <button type="button" class="seg-btn" data-type="head">字头</button>
-          <button type="button" class="seg-btn" data-type="tail">尾数</button>
-          <button type="button" class="seg-btn" data-type="zodiac">生肖</button>
-          <button type="button" class="seg-btn" data-type="color">波色</button>
-          <button type="button" class="seg-btn" data-type="union">并集</button>
-          <button type="button" class="seg-btn" data-type="intersection">交集</button>
-          <button type="button" class="seg-btn" data-type="dynamic">动态TopN</button>
-          <button type="button" class="seg-btn" data-type="custom">自定义</button>
+          <button type="button" class="seg-btn active" data-type="single">单号</button>
+          <button type="button" class="seg-btn active" data-type="head">字头</button>
+          <button type="button" class="seg-btn active" data-type="tail">尾数</button>
+          <button type="button" class="seg-btn active" data-type="zodiac">生肖</button>
+          <button type="button" class="seg-btn active" data-type="color">波色</button>
+          <button type="button" class="seg-btn active" data-type="parity">单双</button>
+          <button type="button" class="seg-btn active" data-type="size">大小</button>
+          <button type="button" class="seg-btn active" data-type="union">并集</button>
+          <button type="button" class="seg-btn active" data-type="intersection">交集</button>
+          <button type="button" class="seg-btn active" data-type="dynamic">动态TopN</button>
+          <button type="button" class="seg-btn active" data-type="custom">自定义</button>
+        </div>
+
+        <div class="field field-span-all">
+          <label>组合类型（可多选，勾选即筛选）</label>
+          <div class="type-multi" id="type-multi">
+            <label class="type-check"><input type="checkbox" value="single" checked /> 单号</label>
+            <label class="type-check"><input type="checkbox" value="head" checked /> 字头</label>
+            <label class="type-check"><input type="checkbox" value="tail" checked /> 尾数</label>
+            <label class="type-check"><input type="checkbox" value="zodiac" checked /> 生肖</label>
+            <label class="type-check"><input type="checkbox" value="color" checked /> 波色</label>
+            <label class="type-check"><input type="checkbox" value="parity" checked /> 单双</label>
+            <label class="type-check"><input type="checkbox" value="size" checked /> 大小</label>
+            <label class="type-check"><input type="checkbox" value="union" checked /> 并集</label>
+            <label class="type-check"><input type="checkbox" value="intersection" checked /> 交集</label>
+            <label class="type-check"><input type="checkbox" value="dynamic" checked /> 动态TopN</label>
+            <label class="type-check"><input type="checkbox" value="custom" checked /> 自定义</label>
+          </div>
+          <div class="type-multi-actions">
+            <button type="button" class="btn btn-sm" id="btn-type-all">全选</button>
+            <button type="button" class="btn btn-sm" id="btn-type-clear">清空</button>
+            <span class="type-multi-hint" id="type-multi-hint">已选 11 / 11 种</span>
+          </div>
         </div>
 
         <div class="controls-grid three-col">
           <div class="field">
-            <label for="filter-type">组合类型（细分）</label>
-            <select id="filter-type">
-              <option value="all">全部类型</option>
-              <option value="single">单号 (01-49)</option>
-              <option value="head">字头</option>
-              <option value="tail">尾数</option>
-              <option value="zodiac">生肖 (12组)</option>
-              <option value="color">波色 (红/蓝/绿)</option>
-              <option value="parity">单数 / 双数</option>
-              <option value="size">小 / 大</option>
-              <option value="union">两两并集 (≤30码)</option>
-              <option value="intersection">两两交集 (≥2码)</option>
-              <option value="dynamic">动态最久N码</option>
-              <option value="custom">自定义组合</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filter-rare">达标阈值</label>
+            <label for="filter-rare">达标阈值（冷 / 热）</label>
             <select id="filter-rare">
               <option value="all">全部</option>
-              <option value="rare">仅看已达 &lt;1%</option>
-              <option value="not-rare">仅看未达标</option>
+              <option value="rare">仅看冷罕见 &lt;1%</option>
+              <option value="hot">仅看过热异常 p&lt;1%</option>
+              <option value="warm">仅看偏热 p&lt;5%</option>
+              <option value="not-rare">仅看未达标（非冷罕见）</option>
             </select>
           </div>
           <div class="field">
@@ -174,7 +189,18 @@
             <select id="sort-by">
               <option value="rareProb">回望罕见概率 ↑</option>
               <option value="omission">当前遗漏期数 ↓</option>
+              <option value="hotP">近期热度（p值 ↑ 最热在前）</option>
+              <option value="hotRatio">热度倍率 ↓</option>
               <option value="k">码数 k ↑</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="hot-window">过热窗口（近 N 期）</label>
+            <select id="hot-window">
+              <option value="30">近 30 期</option>
+              <option value="50">近 50 期</option>
+              <option value="100" selected>近 100 期</option>
+              <option value="200">近 200 期</option>
             </select>
           </div>
         </div>
@@ -218,6 +244,7 @@
       </div>
 
       <div class="mc-banner hidden" id="mc-banner"></div>
+      <div class="mc-banner hot-banner hidden" id="hot-banner"></div>
 
       <div class="card table-card">
         <div class="table-scroll">
@@ -231,11 +258,12 @@
                 <th class="num">回望罕见概率</th>
                 <th class="num">每期命中率</th>
                 <th>状态</th>
+                <th class="num">近期热度</th>
                 <th>上次命中</th>
               </tr>
             </thead>
             <tbody id="result-tbody">
-              <tr><td colspan="8" class="empty-state">正在计算...</td></tr>
+              <tr><td colspan="9" class="empty-state">正在计算...</td></tr>
             </tbody>
           </table>
         </div>

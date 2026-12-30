@@ -778,6 +778,166 @@
     };
   }
 
+  /**
+   * Binomial upper-tail probability P(X >= kObs | n, p).
+   * Used for overheated (hot) detection: how unlikely is it to see
+   * at least kObs hits in n draws if each draw hits with prob p = k/49?
+   */
+  function binomialUpperTail(n, kObs, p) {
+    const nn = Number(n);
+    const kk = Number(kObs);
+    const pp = Number(p);
+    if (!Number.isFinite(nn) || !Number.isFinite(kk) || !Number.isFinite(pp)) return 1;
+    if (kk <= 0) return 1;
+    if (pp <= 0) return 0;
+    if (pp >= 1) return 1;
+    if (kk > nn) return 0;
+    // P(X <= kk-1) via recurrence from pmf(0)
+    let pmf = Math.pow(1 - pp, nn);
+    let cdf = pmf; // i = 0
+    for (let i = 1; i < kk; i++) {
+      pmf = pmf * ((nn - i + 1) / i) * (pp / (1 - pp));
+      cdf += pmf;
+      if (cdf > 1) cdf = 1;
+    }
+    const tail = 1 - cdf;
+    if (tail < 0) return 0;
+    if (tail > 1) return 1;
+    return tail;
+  }
+
+  /**
+   * Compute overheated (hot) statistics for a group over a recent window.
+   * Compares observed hits in the last `window` draws against the
+   * binomial expectation window * k/49. Does NOT change the per-draw
+   * hit probability (still k/49); hot only describes recent frequency.
+   */
+  function computeHotStats(draws, group, window) {
+    const list = normalizeDraws(draws);
+    const w = Math.max(1, Math.min(list.length || 1, Number(window) || 100));
+    const numbers = sortUniqueNumbers(group && group.numbers ? group.numbers : []);
+    const k = numbers.length;
+    const numSet = new Set(numbers);
+    const useHistoricalZodiac = group && group.type === 'zodiac' && Boolean(group.zodiacName);
+    const recent = list.slice(-w);
+
+    let hits = 0;
+    for (const d of recent) {
+      let isHit = false;
+      if (useHistoricalZodiac) {
+        isHit = getSpecialZodiac(d) === group.zodiacName;
+      } else {
+        const sp = getSpecialNumber(d);
+        isHit = sp !== null && numSet.has(sp);
+      }
+      if (isHit) hits++;
+    }
+
+    const expected = w * k / TOTAL_NUMBERS;
+    const expectedRate = k / TOTAL_NUMBERS;
+    const observedRate = w > 0 ? hits / w : 0;
+    const ratio = expected > 0 ? hits / expected : 0;
+    const pValue = binomialUpperTail(w, hits, expectedRate);
+    const variance = w * expectedRate * (1 - expectedRate);
+    const zScore = variance > 0 ? (hits - expected) / Math.sqrt(variance) : 0;
+    const isHot = pValue < 0.01 && hits > expected;
+    const isWarm = pValue < 0.05 && hits > expected;
+
+    return {
+      window: w,
+      hits,
+      expected,
+      observedRate,
+      expectedRate,
+      ratio,
+      pValue,
+      zScore,
+      isHot,
+      isWarm
+    };
+  }
+
+  /**
+   * Classify overheated (hot) observability, mirroring assessObservability
+   * but for recent-frequency anomalies. Hot never predicts continuation.
+   */
+  function assessHotness(candidate, hotStats) {
+    const type = (candidate && candidate.type) || '';
+    const hot = hotStats || {};
+    const isHot = Boolean(hot.isHot);
+    const isWarm = Boolean(hot.isWarm);
+    const w = hot.window || 100;
+    const hits = hot.hits;
+    const expected = hot.expected;
+    const pValue = hot.pValue;
+
+    if (type === 'dynamic') {
+      return {
+        level: 'selection-effect',
+        badge: '选择效应',
+        reason: '动态最久 Top N 是按当前遗漏事后挑出的组合，其近期频率同样受选择效应影响；仅作观察名单，无统计信号。'
+      };
+    }
+
+    if (type === 'union' || type === 'intersection') {
+      if (isHot) {
+        return {
+          level: 'selection-effect',
+          badge: '选择效应',
+          reason: `两两并集/交集属于大量组合搜索后的事后筛选结果。近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，p=${pValue.toExponential(2)}）虽达过热门槛，但存在多重比较效应，无统计信号意义。`
+        };
+      }
+      if (isWarm) {
+        return {
+          level: 'descriptive-only',
+          badge: '仅供参考',
+          reason: `两两并集/交集近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，p=${pValue.toExponential(2)}），偏热但属大量搜索中的事后筛选，仅供参考。`
+        };
+      }
+      return {
+        level: 'descriptive-only',
+        badge: '仅供参考',
+        reason: '两两并集/交集属于大量组合搜索后的事后筛选结果，近期频率仅供描述观察。'
+      };
+    }
+
+    const predefinedTypes = new Set(['head', 'tail', 'zodiac', 'color', 'parity', 'size', 'single']);
+    if (predefinedTypes.has(type)) {
+      if (isHot) {
+        return {
+          level: 'hot',
+          badge: '过热异常',
+          reason: `这是预先定义的固定分组，近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，倍率 ${(hot.ratio || 0).toFixed(2)}×，p=${pValue.toExponential(2)} <1%），属近期显著偏热；但每期命中率仍为 k/49，不预测下期延续。`
+        };
+      }
+      if (isWarm) {
+        return {
+          level: 'warm',
+          badge: '偏热',
+          reason: `这是预先定义的固定分组，近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，倍率 ${(hot.ratio || 0).toFixed(2)}×，p=${pValue.toExponential(2)} <5%），略偏热但未达过热门槛，仅供观察。`
+        };
+      }
+      return {
+        level: 'descriptive-only',
+        badge: '仅供参考',
+        reason: `这是预先定义的固定分组，近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次），处于正常随机波动范围内，仅供观察记录。`
+      };
+    }
+
+    if (isHot) {
+      return {
+        level: 'hot',
+        badge: '过热异常',
+        reason: `自定义组合近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，p=${pValue.toExponential(2)} <1%），近期偏热；仅作观察记录，不构成预测信号。`
+      };
+    }
+    return {
+      level: 'descriptive-only',
+      badge: '仅供参考',
+      reason: '自定义组合近期频率仅作观察记录。'
+    };
+  }
+
   return {
     TOTAL_NUMBERS,
     ZODIAC_ORDER,
@@ -802,6 +962,9 @@
     buildDynamicTopOmittedGroup,
     computeDynamicSeriesStats,
     computeGroupStats,
+    computeHotStats,
+    binomialUpperTail,
+    assessHotness,
     computeLagFlatMatch,
     parseIssueKey,
     isNextPeriod,
