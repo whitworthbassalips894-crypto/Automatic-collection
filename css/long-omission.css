@@ -376,7 +376,7 @@ body {
 
 @media (min-width: 640px) {
   .thermo-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
@@ -408,6 +408,7 @@ body {
 .status-dot.amber { background: #f59e0b; }
 .status-dot.blue { background: var(--accent); }
 .status-dot.slate { background: #94a3b8; }
+.status-dot.orange { background: #ea580c; }
 
 .thermo-value {
   font-size: 1.25rem;
@@ -419,6 +420,10 @@ body {
 
 .thermo-value.rare-num {
   color: var(--danger);
+}
+
+.thermo-value.hot-num {
+  color: #ea580c;
 }
 
 .thermo-sub {
@@ -700,6 +705,55 @@ body {
   color: var(--text);
 }
 
+.field-span-all {
+  margin-bottom: 10px;
+}
+
+.type-multi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.type-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.type-check:hover {
+  background: var(--accent-soft);
+}
+
+.type-check input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.type-multi-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.type-multi-hint {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
 .inline-row {
   display: flex;
   gap: 8px;
@@ -747,7 +801,7 @@ body {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 680px;
+  min-width: 820px;
   font-size: 0.85rem;
 }
 
@@ -792,6 +846,18 @@ body {
 
 .data-table tbody tr.is-rare:hover {
   background: #fee2e2;
+}
+
+.data-table tbody tr.is-hot {
+  background: #fff7ed;
+}
+
+.data-table tbody tr.is-hot:hover {
+  background: #ffedd5;
+}
+
+.data-table tbody tr.is-rare.is-hot {
+  background: linear-gradient(90deg, #fff5f5 0%, #fff7ed 100%);
 }
 
 .data-table tbody td {
@@ -889,6 +955,24 @@ body {
   background: #ffffff;
   color: #64748b;
   border: 1px dashed #94a3b8;
+}
+
+.badge-hot {
+  background: #ea580c;
+  color: #fff;
+  border: 1px solid #c2410c;
+}
+
+.badge-warm {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+}
+
+.hot-banner {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: #7c2d12;
 }
 
 .mc-banner {
