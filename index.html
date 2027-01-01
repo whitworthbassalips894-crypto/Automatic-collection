@@ -120,7 +120,8 @@
         <div class="glossary-item"><strong>当前遗漏：</strong>已经连续多少期特码没落在这一组里。</div>
         <div class="glossary-item"><strong>回望罕见概率：</strong><code>(1 - k/49)^当前遗漏</code>，衡量这段空窗已发生的罕见程度；&lt;1% 不代表该开了。</div>
         <div class="glossary-item"><strong>每期命中率：</strong>下一期仍然恒为 <code>k/49</code>，不会因为空窗变长而变高。</div>
-        <div class="glossary-item"><strong>过热异常：</strong>近 N 期命中次数显著高于期望 <code>N×k/49</code>（二项上尾 p&lt;1%），只描述近期偏热，不预测下期延续。</div>
+        <div class="glossary-item"><strong>过热异常：</strong>近 N 期命中次数显著高于期望 <code>N×k/49</code>（二项上尾 p&lt;1%），只描述近期偏热，不预测下期延续。详情页同时以 30/50/100/200 四个窗口对照，避免只挑单个窗口看热度。</div>
+        <div class="glossary-item"><strong>空窗分布图：</strong>详情页把历史已完成空窗分桶，与理论几何分布（按每期命中率 k/49）对比；当前未结束空窗以红虚线标出，不计入历史柱。分布再长也不改变下一期概率。</div>
         <div class="glossary-item"><strong>多重比较提醒：</strong>搜索组合越多，越容易偶然撞见 &lt;1% 的罕见空窗或过热，请理性看待；详情页给出的 Bonferroni 校正 p 值仅作量级参考。</div>
         <div class="glossary-item"><strong>收藏与分享：</strong>点表格 ☆ 收藏关注的组合（保存在本机浏览器）；筛选条件会自动写入网址，点「复制当前视图链接」即可分享同一筛选结果，刷新页面也不会丢失。</div>
       </div>

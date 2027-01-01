@@ -4,7 +4,7 @@
 
 ## 数据来源
 
-- `data/draws.json`：拷贝自 `whitworthbassalips894-crypto/Number-selection-tool` 的全量历史开奖数据（由同步流程持续更新，当前截至 `2026-365`，共 **1826** 期）。
+- `data/draws.json`：拷贝自 `whitworthbassalips894-crypto/Number-selection-tool` 的全量历史开奖数据（由同步流程持续更新；最新期号/期数见 `tests/acceptance-snapshot.json` 的 `generatedFrom` 字段，避免文档写死过期）。
 
 ## 运行与测试
 
@@ -47,6 +47,23 @@ npm start
 - **多重比较量级提示**：过热横幅会给出本次搜索组数下纯随机期望达到 p<1% / p<5% 的个数；详情页同时给出 Bonferroni 校正 p 值 $\\min(1, p \times \\text{搜索组数})$（组合间重叠、并非独立，仅作量级参考）。
 - **热度趋势图**：详情弹窗把当前热度窗口分成 10 桶，展示每桶实际命中次数与每桶期望（虚线），便于判断热度是持续偏高还是仅最近几桶冲高。
 - **键盘快捷键**：按 `/` 快速聚焦搜索框（在 Lag 页会自动切回主面板），`Esc` 关闭详情弹窗。
+- **多窗口热度矩阵**：每个组合同时计算近 30 / 50 / 100 / 200 期四个窗口的热度（实际/期望/倍率/p 值/校正后 p 值）。详情页以矩阵表并列展示（当前窗口高亮），列表热度格在任一窗口偏热时显示四窗口倍率迷你行，导出 CSV 含"四窗口最热期数/最热 p 值/过热次数/偏热次数"列——避免只挑单个窗口看热度带来的挑参偏差。
+- **历史空窗分布图**：详情页把已完成空窗按桶（0、1、2、3、4–5、6–8、…、162+）画成实际计数，并叠加理论几何分布期望（按每期命中率 $k/49$，$P(\\text{空窗} \\le x)=1-(1-k/49)^{x+1}$）；当前未结束空窗以红虚线标出且不计入历史柱。
+
+## 验收快照自动更新（黄金值不再过期）
+
+- 写死在测试里的历史验收值已抽离为机器生成的黄金文件 `tests/acceptance-snapshot.json`（由 `scripts/acceptance-snapshot-lib.mjs` 从当前 `data/draws.json` 重算：尾数9 空窗、3字头、单号29、L=10/11、动态序列、四窗口过热名单等）。
+- 手动刷新：`npm run snapshot`。
+- 自动刷新（同步脚本侧）：`scripts/sync-draws.mjs` 在成功合并新开奖后会自动重算快照文件。工作流侧还差一次性的改动——当前 GitHub App 没有 `workflows` 权限、无法通过推送修改工作流文件，需要仓库管理员在 GitHub 网页端打开 `.github/workflows/sync-draws.yml` 做如下两处修改（改完后自动同步就会在同一次提交里带上新快照，并先跑测试再提交）：
+  ```diff
+  +      - name: Run tests (snapshot auto-refreshed by sync script)
+  +        if: steps.merge.outputs.changed == 'true'
+  +        run: npm test
+  -          git add data/draws.json
+  +          git add data/draws.json tests/acceptance-snapshot.json
+  ```
+- 快照过期时的行为：黄金值测试会以 `SKIP` 明确提示运行 `npm run snapshot`（不会静默通过，也不会让主线无故变红）；与数据无关的不变量/合成用例始终运行。
+- 测试层增加了与数据无关的不变量/合成用例（数据完整性与期号连续性、生肖划分恒覆盖 1–49、统计恒等式、合成数据的精确 L 期判定与过热判定、分类逻辑的构造统计量用例等）——这些在任何数据快照下都应通过。
 
 ## 免责声明
 

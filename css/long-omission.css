@@ -873,6 +873,84 @@ body {
   color: var(--muted);
 }
 
+/* Multi-Window Hot Matrix (modal) */
+.hot-matrix-wrap {
+  margin-top: 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-inner);
+  background: var(--surface);
+  padding: 10px 12px 6px;
+}
+
+.hot-matrix-wrap h5 {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.matrix-scroll {
+  max-height: none;
+}
+
+.matrix-table {
+  min-width: 540px;
+  font-size: 0.8rem;
+}
+
+.matrix-table tbody tr.matrix-current {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.hot-matrix-cap {
+  margin: 8px 0 2px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.hot-mini {
+  color: #9a3412;
+  font-size: 0.72rem;
+  margin-top: 2px;
+}
+
+/* Gap Distribution Chart (modal) */
+.gap-dist-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 4px;
+}
+
+.gap-dist-cap {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin: 0 4px 0 10px;
+  vertical-align: -1px;
+}
+
+.legend-swatch:first-child {
+  margin-left: 0;
+}
+
+.legend-actual {
+  background: #2563eb;
+}
+
+.legend-expected {
+  background: #f59e0b;
+}
+
 .controls-grid {
   display: grid;
   grid-template-columns: 1fr;
