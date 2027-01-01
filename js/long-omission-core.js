@@ -938,6 +938,215 @@
     };
   }
 
+  /**
+   * Bonferroni-adjusted p-value: min(1, p * numberOfTests).
+   * Order-of-magnitude correction for searching many combinations.
+   */
+  function bonferroniAdjustedP(pValue, numberOfTests) {
+    const p = Number(pValue);
+    const n = Number(numberOfTests);
+    if (!Number.isFinite(p)) return 1;
+    if (!Number.isFinite(n) || n <= 1) return Math.min(1, Math.max(0, p));
+    return Math.min(1, Math.max(0, p * n));
+  }
+
+  function escapeCsvCell(value) {
+    const str = value === null || value === undefined ? '' : String(value);
+    if (/[",\r\n]/.test(str)) return '"' + str.replace(/"/g, '""') + '"';
+    return str;
+  }
+
+  function fmtCsvDecimal(v, digits) {
+    return Number.isFinite(Number(v)) ? Number(v).toFixed(digits === undefined ? 6 : digits) : '';
+  }
+
+  /**
+   * Build a CSV document for a list of computed group stats (app rows).
+   * `totalSearched` is used for the Bonferroni-adjusted hot p-value;
+   * defaults to items.length when omitted.
+   */
+  function buildResultsCsv(items, totalSearched) {
+    const list = Array.isArray(items) ? items : [];
+    const tests = Number.isFinite(Number(totalSearched)) && Number(totalSearched) > 0
+      ? Number(totalSearched)
+      : list.length;
+    const header = [
+      '组合', '类型', '号码', '码数k', '当前遗漏', '回望罕见概率', '每期命中率',
+      '上次命中期号', '上次命中日期', '上次特码',
+      '热度窗口期数', '窗口实际命中', '窗口期望命中', '热度倍率', '过热p值', '校正后p值(Bonferroni)',
+      '过热异常', '冷罕见<1%', '观察意义'
+    ];
+    const lines = [header.map(escapeCsvCell).join(',')];
+    for (const item of list) {
+      const hot = item && item.hot ? item.hot : {};
+      const last = item && item.lastHit ? item.lastHit : {};
+      const obsLevel = item && item.obs ? (item.obs.level || '') : '';
+      const row = [
+        item && item.name ? item.name : '',
+        item && item.typeLabel ? item.typeLabel : (item && item.type ? item.type : ''),
+        item && Array.isArray(item.numbers) ? item.numbers.map(pad2).join(' ') : '',
+        item && Number.isFinite(item.k) ? item.k : '',
+        item && Number.isFinite(item.currentOmission) ? item.currentOmission : '',
+        fmtCsvDecimal(item && item.rareProb),
+        fmtCsvDecimal(item && item.hitProb),
+        last.issue || '',
+        last.date || '',
+        Number.isFinite(last.special) ? pad2(last.special) : '',
+        Number.isFinite(hot.window) ? hot.window : '',
+        Number.isFinite(hot.hits) ? hot.hits : '',
+        fmtCsvDecimal(hot.expected, 2),
+        fmtCsvDecimal(hot.ratio, 4),
+        fmtCsvDecimal(hot.pValue),
+        Number.isFinite(hot.pValue) ? fmtCsvDecimal(bonferroniAdjustedP(hot.pValue, tests)) : '',
+        hot.isHot ? '是' : '否',
+        item && item.isRare99 ? '是' : '否',
+        obsLevel
+      ];
+      lines.push(row.map(escapeCsvCell).join(','));
+    }
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  const VIEW_TYPES = ['single', 'head', 'tail', 'zodiac', 'color', 'parity', 'size', 'union', 'intersection', 'dynamic', 'custom'];
+  const VIEW_ANOMALIES = ['all', 'rare', 'hot', 'warm', 'not-rare'];
+  const VIEW_SORTS = ['rareProb', 'omission', 'hotP', 'hotRatio', 'k'];
+  const VIEW_HOT_WINDOWS = [30, 50, 100, 200];
+
+  function defaultViewState() {
+    return {
+      types: VIEW_TYPES.slice(),
+      anomaly: 'all',
+      sort: 'rareProb',
+      q: '',
+      kmin: null,
+      kmax: null,
+      hotWindow: 100,
+      dynamicN: 7,
+      extended: false,
+      favoritesOnly: false,
+      tab: 'omission',
+      lag: 1
+    };
+  }
+
+  function clampIntInRange(v, min, max, fallback) {
+    if (v === '' || v === null || v === undefined) return fallback;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, Math.trunc(n)));
+  }
+
+  /**
+   * Encode a view state (filters/sort/tab) into a URL query string
+   * (no leading '?'). Default values are omitted to keep links short.
+   */
+  function encodeViewState(view) {
+    const v = Object.assign(defaultViewState(), view || {});
+    const params = new URLSearchParams();
+    const types = (Array.isArray(v.types) ? v.types : []).filter(t => VIEW_TYPES.includes(t));
+    if (types.length > 0 && types.length < VIEW_TYPES.length) params.set('types', types.join(','));
+    if (types.length === 0) params.set('types', '');
+    if (VIEW_ANOMALIES.includes(v.anomaly) && v.anomaly !== 'all') params.set('anomaly', v.anomaly);
+    if (VIEW_SORTS.includes(v.sort) && v.sort !== 'rareProb') params.set('sort', v.sort);
+    if (v.q) params.set('q', String(v.q).slice(0, 100));
+    if (v.kmin !== null && v.kmin !== undefined && v.kmin !== '') params.set('kmin', String(v.kmin));
+    if (v.kmax !== null && v.kmax !== undefined && v.kmax !== '') params.set('kmax', String(v.kmax));
+    if (VIEW_HOT_WINDOWS.includes(Number(v.hotWindow)) && Number(v.hotWindow) !== 100) params.set('hot', String(Number(v.hotWindow)));
+    if (Number(v.dynamicN) !== 7) params.set('dyn', String(clampIntInRange(v.dynamicN, 3, 15, 7)));
+    if (v.extended) params.set('ext', '1');
+    if (v.favoritesOnly) params.set('fav', '1');
+    if (v.tab === 'lag') {
+      params.set('tab', 'lag');
+      const lag = clampIntInRange(v.lag, 1, 5, 1);
+      if (lag !== 1) params.set('lag', String(lag));
+    }
+    return params.toString();
+  }
+
+  /**
+   * Decode a view state from a query string / hash (with or without a
+   * leading '?' or '#'). Unknown values are sanitized to defaults, so
+   * hand-edited or stale links can never break the page.
+   */
+  function decodeViewState(str) {
+    const view = defaultViewState();
+    let raw = str === null || str === undefined ? '' : String(str);
+    if (raw.startsWith('#')) raw = raw.slice(1);
+    if (raw.startsWith('?')) raw = raw.slice(1);
+    if (!raw) return view;
+    let params;
+    try {
+      params = new URLSearchParams(raw);
+    } catch (e) {
+      return view;
+    }
+    if (params.has('types')) {
+      const rawTypes = params.get('types');
+      view.types = rawTypes === ''
+        ? []
+        : rawTypes.split(',').map(t => t.trim()).filter((t, i, arr) => VIEW_TYPES.includes(t) && arr.indexOf(t) === i);
+    }
+    const anomaly = params.get('anomaly');
+    if (VIEW_ANOMALIES.includes(anomaly)) view.anomaly = anomaly;
+    const sort = params.get('sort');
+    if (VIEW_SORTS.includes(sort)) view.sort = sort;
+    if (params.has('q')) view.q = String(params.get('q') || '').slice(0, 100);
+    if (params.has('kmin')) {
+      const n = clampIntInRange(params.get('kmin'), 1, 49, null);
+      view.kmin = n;
+    }
+    if (params.has('kmax')) {
+      const n = clampIntInRange(params.get('kmax'), 1, 49, null);
+      view.kmax = n;
+    }
+    const hot = Number(params.get('hot'));
+    if (VIEW_HOT_WINDOWS.includes(hot)) view.hotWindow = hot;
+    if (params.has('dyn')) view.dynamicN = clampIntInRange(params.get('dyn'), 3, 15, 7);
+    view.extended = params.get('ext') === '1';
+    view.favoritesOnly = params.get('fav') === '1';
+    if (params.get('tab') === 'lag') {
+      view.tab = 'lag';
+      view.lag = clampIntInRange(params.get('lag'), 1, 5, 1);
+    }
+    return view;
+  }
+
+  /**
+   * Normalize a favorites value (array or JSON string) into a deduped
+   * array of non-empty string ids. Invalid input yields [].
+   */
+  function normalizeFavoriteIds(value) {
+    let list = value;
+    if (typeof value === 'string') {
+      try {
+        list = JSON.parse(value);
+      } catch (e) {
+        return [];
+      }
+    }
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const x of list) {
+      const id = String(x === null || x === undefined ? '' : x).trim();
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
+
+  /** Return a NEW favorites array with `id` toggled (added if absent). */
+  function toggleFavoriteId(list, id) {
+    const current = normalizeFavoriteIds(list);
+    const target = String(id === null || id === undefined ? '' : id).trim();
+    if (!target) return current;
+    return current.includes(target)
+      ? current.filter(x => x !== target)
+      : current.concat([target]);
+  }
+
   return {
     TOTAL_NUMBERS,
     ZODIAC_ORDER,
@@ -969,6 +1178,14 @@
     parseIssueKey,
     isNextPeriod,
     mergeDraws,
+    bonferroniAdjustedP,
+    escapeCsvCell,
+    buildResultsCsv,
+    encodeViewState,
+    decodeViewState,
+    defaultViewState,
+    normalizeFavoriteIds,
+    toggleFavoriteId,
     assessObservability
   };
 });

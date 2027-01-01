@@ -14,12 +14,12 @@ const Core = globalThis.LongOmissionCore;
 const rawData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'draws.json'), 'utf8'));
 const draws = Core.normalizeDraws(rawData);
 
-test('full historical data reaches 2026-363 with 1824 draws', () => {
-  assert.equal(draws.length, 1824);
+test('full historical data reaches 2026-365 with 1826 draws', () => {
+  assert.equal(draws.length, 1826);
   const latest = draws[draws.length - 1];
-  assert.equal(Core.getIssueId(latest), '2026-363');
-  assert.equal(latest.date, '2026-12-29');
-  assert.equal(Core.getSpecialNumber(latest), 7);
+  assert.equal(Core.getIssueId(latest), '2026-365');
+  assert.equal(latest.date, '2026-12-31');
+  assert.equal(Core.getSpecialNumber(latest), 41);
 });
 
 test('deriveZodiacMap dynamically derives 2026 Horse-year mapping', () => {
@@ -37,7 +37,7 @@ test('acceptance: 尾数9 76-period gap ended at 2026-362 (49); no atomic group 
   assert.equal(rareAtomics.length, 0);
 
   const tail9 = statsList.find(s => s.id === 'tail-9');
-  assert.equal(tail9.currentOmission, 1);
+  assert.equal(tail9.currentOmission, 3);
   assert.equal(tail9.lastHit.issue, '2026-362');
   assert.equal(tail9.lastHit.special, 49);
   assert.equal(tail9.isRare99, false);
@@ -49,7 +49,7 @@ test('acceptance: 尾数9 76-period gap ended at 2026-362 (49); no atomic group 
   assert.ok(completedProb > 0.00025 && completedProb < 0.00032);
 });
 
-test('acceptance: 尾数9 ∪ 生肖鼠 omission=0 after 2026-363 special 7 (鼠)', () => {
+test('acceptance: 尾数9 ∪ 生肖鼠 omission=2, last hit 2026-363 special 7 (鼠)', () => {
   const group = {
     id: 'tail9-rat',
     name: '尾数9 ∪ 生肖鼠',
@@ -59,13 +59,13 @@ test('acceptance: 尾数9 ∪ 生肖鼠 omission=0 after 2026-363 special 7 (鼠
   };
   const s = Core.computeGroupStats(draws, group);
   assert.equal(s.k, 8);
-  assert.equal(s.currentOmission, 0);
+  assert.equal(s.currentOmission, 2);
   assert.equal(s.lastHit.issue, '2026-363');
   assert.equal(s.lastHit.special, 7);
   assert.equal(s.isRare99, false);
 });
 
-test('acceptance: 3字头 ended 42-period gap at 2026-361 (30), current omission=2', () => {
+test('acceptance: 3字头 ended 42-period gap at 2026-361 (30), current omission=4', () => {
   const head3 = {
     id: 'head-3',
     name: '3字头 (30-39)',
@@ -74,7 +74,7 @@ test('acceptance: 3字头 ended 42-period gap at 2026-361 (30), current omission
     numbers: [30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   };
   const s = Core.computeGroupStats(draws, head3);
-  assert.equal(s.currentOmission, 2);
+  assert.equal(s.currentOmission, 4);
   assert.equal(s.lastHit.issue, '2026-361');
   assert.equal(s.lastHit.special, 30);
   assert.equal(s.lastCompletedGap.gapLength, 42);
@@ -82,23 +82,23 @@ test('acceptance: 3字头 ended 42-period gap at 2026-361 (30), current omission
   assert.equal(s.lastCompletedGap.startSpecial, 38);
 });
 
-test('acceptance: single number 29 omission=172, prob≈2.9%, not <1%', () => {
+test('acceptance: single number 29 omission=174, prob≈2.8%, not <1%', () => {
   const single29 = { id: 'single-29', name: '29号', type: 'single', typeLabel: '单号', numbers: [29] };
   const s = Core.computeGroupStats(draws, single29);
-  assert.equal(s.currentOmission, 172);
+  assert.equal(s.currentOmission, 174);
   assert.equal(s.isRare99, false);
-  assert.ok(s.rareProb > 0.028 && s.rareProb < 0.030);
+  assert.ok(s.rareProb > 0.027 && s.rareProb < 0.0285);
 });
 
 test('acceptance: L=11 and L=10 exact lag flat-number match', () => {
   const lag11 = Core.computeLagFlatMatch(draws, 11);
-  assert.equal(lag11.currentOmission, 30);
-  assert.equal(lag11.lastHit.issue, '2026-333');
-  assert.equal(lag11.lastHit.special, 43);
-  assert.equal(lag11.lastHit.sourceIssue, '2026-322');
+  assert.equal(lag11.currentOmission, 0);
+  assert.equal(lag11.lastHit.issue, '2026-365');
+  assert.equal(lag11.lastHit.special, 41);
+  assert.equal(lag11.lastHit.sourceIssue, '2026-354');
 
   const lag10 = Core.computeLagFlatMatch(draws, 10);
-  assert.equal(lag10.currentOmission, 12);
+  assert.equal(lag10.currentOmission, 14);
   assert.equal(lag10.lastHit.issue, '2026-351');
   assert.equal(lag10.lastHit.special, 42);
 });
@@ -159,10 +159,10 @@ test('assessObservability: classifies meaningful, descriptive-only, and selectio
   const obsTail9 = Core.assessObservability(tail9, sTail9);
   assert.equal(obsTail9.level, 'meaningful');
 
-  // 2) 3字头 just ended 42-period rare gap (current omission = 2) -> STILL meaningful
+  // 2) 3字头 just ended 42-period rare gap (current omission = 4) -> STILL meaningful
   const head3 = { id: 'head-3', name: '3字头 (30-39)', type: 'head', numbers: [30, 31, 32, 33, 34, 35, 36, 37, 38, 39] };
   const sHead3 = Core.computeGroupStats(draws, head3);
-  assert.equal(sHead3.currentOmission, 2);
+  assert.equal(sHead3.currentOmission, 4);
   const obsHead3 = Core.assessObservability(head3, sHead3);
   assert.equal(obsHead3.level, 'meaningful');
   assert.ok(obsHead3.reason.includes('42'));
@@ -221,10 +221,10 @@ test('computeHotStats acceptance: W=100 only 尾数3∪生肖蛇 is hot; W=30/50
 
   const small = atomics.find(g => g.type === 'size' && g.name.startsWith('小'));
   const hSmall200 = Core.computeHotStats(draws, small, 200);
-  assert.equal(hSmall200.hits, 120);
+  assert.equal(hSmall200.hits, 118);
   assert.ok(Math.abs(hSmall200.expected - 97.959183673469388) < 1e-9);
   assert.equal(hSmall200.isHot, true);
-  assert.ok(hSmall200.pValue > 0.001 && hSmall200.pValue < 0.0013);
+  assert.ok(hSmall200.pValue > 0.0027 && hSmall200.pValue < 0.0029);
 
   const hot200 = searched.map(g => Core.computeHotStats(draws, g, 200)).filter(h => h.isHot);
   assert.equal(hot200.length, 1);
@@ -247,7 +247,7 @@ test('assessHotness: predefined hot is 过热异常 without prediction; union ho
 
   const tail9 = atomics.find(g => g.id === 'tail-9');
   const h9 = Core.computeHotStats(draws, tail9, 100);
-  assert.equal(h9.hits, 4);
+  assert.equal(h9.hits, 3);
   assert.equal(h9.isHot, false);
   assert.equal(h9.isWarm, false);
   const obs9 = Core.assessHotness(tail9, h9);
@@ -259,19 +259,19 @@ test('assessHotness: predefined hot is 过热异常 without prediction; union ho
 
 test('computeDynamicSeriesStats matches Top7 and Top5 acceptance values', () => {
   const s7 = Core.computeDynamicSeriesStats(draws, 7);
-  assert.equal(s7.count, 1540);
-  assert.equal(s7.current, 82);
+  assert.equal(s7.count, 1542);
+  assert.equal(s7.current, 84);
   assert.equal(s7.median, 95);
   assert.equal(s7.min, 72);
   assert.equal(s7.max, 134);
-  assert.equal(s7.percentile, 12);
+  assert.equal(s7.percentile, 17);
 
   const g7 = Core.buildDynamicTopOmittedGroup(draws, 7);
   const stats7 = Core.computeGroupStats(draws, g7);
   assert.equal(stats7.currentOmission, s7.current);
 
   const s5 = Core.computeDynamicSeriesStats(draws, 5);
-  assert.equal(s5.current, 92);
+  assert.equal(s5.current, 94);
   assert.equal(s5.median, 110);
   assert.equal(s5.min, 81);
   assert.equal(s5.max, 163);
@@ -279,4 +279,95 @@ test('computeDynamicSeriesStats matches Top7 and Top5 acceptance values', () => 
   const g5 = Core.buildDynamicTopOmittedGroup(draws, 5);
   const stats5 = Core.computeGroupStats(draws, g5);
   assert.equal(stats5.currentOmission, s5.current);
+});
+
+test('bonferroniAdjustedP clamps to [0,1] and scales by number of tests', () => {
+  assert.equal(Core.bonferroniAdjustedP(0.003, 434), 1); // 1.302 -> clamped
+  assert.ok(Math.abs(Core.bonferroniAdjustedP(0.0001, 434) - 0.0434) < 1e-12);
+  assert.equal(Core.bonferroniAdjustedP(0.5, 1), 0.5);
+  assert.equal(Core.bonferroniAdjustedP('bad', 100), 1);
+  assert.equal(Core.bonferroniAdjustedP(0.01, 0), 0.01);
+});
+
+test('buildResultsCsv: header, escaping, hot fields and Bonferroni column', () => {
+  const csv = Core.buildResultsCsv([{
+    name: 'a,b"c',
+    typeLabel: '并集',
+    numbers: [9, 19],
+    k: 2,
+    currentOmission: 10,
+    rareProb: 0.1234567,
+    hitProb: 2 / 49,
+    isRare99: false,
+    lastHit: { issue: '2026-100', date: '2026-01-01', special: 9 },
+    hot: { window: 100, hits: 30, expected: 18.37, ratio: 1.6333, pValue: 0.00324, isHot: true },
+    obs: { level: 'selection-effect' }
+  }], 434);
+  const lines = csv.split('\r\n');
+  assert.ok(lines[0].startsWith('组合,类型,号码,码数k,当前遗漏'));
+  assert.ok(lines[0].includes('校正后p值(Bonferroni)'));
+  assert.equal(lines.length, 3); // header + row + trailing empty after final CRLF
+  assert.ok(lines[1].includes('"a,b""c"')); // comma + quote escaping
+  assert.ok(lines[1].includes('09 19'));
+  assert.ok(lines[1].includes('2026-100'));
+  assert.ok(lines[1].includes('1.000000')); // 0.00324 * 434 -> clamped to 1
+  assert.ok(lines[1].includes('selection-effect'));
+  // empty input still yields a header-only document
+  assert.equal(Core.buildResultsCsv([]).split('\r\n').length, 2);
+  assert.equal(Core.escapeCsvCell('plain'), 'plain');
+  assert.equal(Core.escapeCsvCell(null), '');
+});
+
+test('view state encode/decode round-trips and sanitizes bad input', () => {
+  const view = {
+    types: ['tail', 'zodiac'],
+    anomaly: 'hot',
+    sort: 'hotP',
+    q: '尾数',
+    kmin: 3,
+    kmax: 10,
+    hotWindow: 200,
+    dynamicN: 9,
+    extended: true,
+    favoritesOnly: true,
+    tab: 'lag',
+    lag: 3
+  };
+  const encoded = Core.encodeViewState(view);
+  assert.deepEqual(Core.decodeViewState('#' + encoded), view);
+  assert.deepEqual(Core.decodeViewState(encoded), view);
+
+  // defaults encode to empty string and back
+  assert.equal(Core.encodeViewState(Core.defaultViewState()), '');
+  assert.deepEqual(Core.decodeViewState(''), Core.defaultViewState());
+  assert.deepEqual(Core.decodeViewState('#'), Core.defaultViewState());
+
+  // empty type selection survives the round trip
+  const emptyTypes = Object.assign(Core.defaultViewState(), { types: [] });
+  assert.deepEqual(Core.decodeViewState(Core.encodeViewState(emptyTypes)).types, []);
+
+  // hand-edited / stale values are sanitized, never trusted
+  const dirty = Core.decodeViewState('types=tail,bogus,tail&hot=999&tab=lag&lag=9&dyn=99&sort=nope&kmin=0&anomaly=nope');
+  assert.deepEqual(dirty.types, ['tail']);
+  assert.equal(dirty.hotWindow, 100);
+  assert.equal(dirty.tab, 'lag');
+  assert.equal(dirty.lag, 5);
+  assert.equal(dirty.dynamicN, 15);
+  assert.equal(dirty.sort, 'rareProb');
+  assert.equal(dirty.kmin, 1);
+  assert.equal(dirty.anomaly, 'all');
+});
+
+test('favorites helpers normalize safely and toggle immutably', () => {
+  assert.deepEqual(Core.normalizeFavoriteIds('["a","a"," b ",""]'), ['a', 'b']);
+  assert.deepEqual(Core.normalizeFavoriteIds('not json'), []);
+  assert.deepEqual(Core.normalizeFavoriteIds(null), []);
+  assert.deepEqual(Core.normalizeFavoriteIds(['x', 7]), ['x', '7']);
+
+  const orig = ['x'];
+  const added = Core.toggleFavoriteId(orig, 'y');
+  assert.deepEqual(orig, ['x']); // original untouched
+  assert.deepEqual(added, ['x', 'y']);
+  assert.deepEqual(Core.toggleFavoriteId(added, 'x'), ['y']);
+  assert.deepEqual(Core.toggleFavoriteId(added, ''), ['x', 'y']);
 });
