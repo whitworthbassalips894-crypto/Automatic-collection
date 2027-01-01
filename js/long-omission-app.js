@@ -18,6 +18,10 @@
     lag: 1,
     extendedSearch: false,
     hotWindow: 100,
+    favorites: [],
+    favoritesOnly: false,
+    modalItemId: null,
+    lastUrlHash: '',
     showAllRows: false,
     lastFilterSig: ''
   };
@@ -55,6 +59,260 @@
       cb.checked = types.has(cb.value);
     });
     syncTypeControls();
+  }
+
+  const TYPE_LABELS = {
+    single: '单号', head: '字头', tail: '尾数', zodiac: '生肖', color: '波色',
+    parity: '单双', size: '大小', union: '并集', intersection: '交集', dynamic: '动态TopN', custom: '自定义'
+  };
+  const ANOMALY_LABELS = {
+    rare: '仅看冷罕见 <1%', hot: '仅看过热异常 p<1%', warm: '仅看偏热 p<5%', 'not-rare': '仅看未达标（非冷罕见）'
+  };
+  const FAVORITES_KEY = 'long-omission-favorites-v1';
+
+  function loadFavorites() {
+    try {
+      return Core.normalizeFavoriteIds(window.localStorage.getItem(FAVORITES_KEY));
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveFavorites() {
+    try {
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(state.favorites));
+    } catch (e) { /* storage unavailable: favorites stay in-memory only */ }
+  }
+
+  function isFavorite(id) {
+    return state.favorites.includes(id);
+  }
+
+  function updateModalFavBtn() {
+    const btn = el('btn-modal-fav');
+    if (!btn) return;
+    const fav = state.modalItemId ? isFavorite(state.modalItemId) : false;
+    btn.textContent = fav ? '★ 已收藏' : '☆ 收藏';
+    btn.classList.toggle('is-fav', fav);
+    btn.setAttribute('aria-pressed', fav ? 'true' : 'false');
+  }
+
+  function toggleFavorite(id) {
+    if (!id) return;
+    state.favorites = Core.toggleFavoriteId(state.favorites, id);
+    saveFavorites();
+    updateModalFavBtn();
+    renderResults();
+  }
+
+  /* ---------- URL view state (shareable / refresh-safe links) ---------- */
+
+  function collectViewState() {
+    const selected = getSelectedTypes();
+    const kminRaw = el('filter-k-min') ? el('filter-k-min').value.trim() : '';
+    const kmaxRaw = el('filter-k-max') ? el('filter-k-max').value.trim() : '';
+    const lagPanel = el('panel-lag');
+    return {
+      types: ALL_TYPES.filter(t => selected.has(t)),
+      anomaly: el('filter-rare') ? el('filter-rare').value : 'all',
+      sort: el('sort-by') ? el('sort-by').value : 'rareProb',
+      q: el('search-text') ? el('search-text').value : '',
+      kmin: kminRaw ? Number(kminRaw) : null,
+      kmax: kmaxRaw ? Number(kmaxRaw) : null,
+      hotWindow: state.hotWindow,
+      dynamicN: state.dynamicN,
+      extended: state.extendedSearch,
+      favoritesOnly: state.favoritesOnly,
+      tab: lagPanel && !lagPanel.classList.contains('hidden') ? 'lag' : 'omission',
+      lag: state.lag
+    };
+  }
+
+  function syncUrlState() {
+    try {
+      const qs = Core.encodeViewState(collectViewState());
+      state.lastUrlHash = qs ? '#' + qs : '';
+      history.replaceState(null, '', qs ? '#' + qs : location.pathname + location.search);
+    } catch (e) { /* file:// or restricted contexts: URL sync is best-effort */ }
+  }
+
+  function showTab(tab, shouldRender) {
+    const isLag = tab === 'lag';
+    el('tab-omission').classList.toggle('active', !isLag);
+    el('tab-lag').classList.toggle('active', isLag);
+    el('panel-omission').classList.toggle('hidden', isLag);
+    el('panel-lag').classList.toggle('hidden', !isLag);
+    if (isLag && shouldRender !== false) renderLag();
+  }
+
+  function applyViewState(view) {
+    setSelectedTypes(new Set(view.types));
+    if (el('filter-rare')) el('filter-rare').value = view.anomaly;
+    if (el('sort-by')) el('sort-by').value = view.sort;
+    if (el('search-text')) el('search-text').value = view.q || '';
+    if (el('filter-k-min')) el('filter-k-min').value = view.kmin === null || view.kmin === undefined ? '' : String(view.kmin);
+    if (el('filter-k-max')) el('filter-k-max').value = view.kmax === null || view.kmax === undefined ? '' : String(view.kmax);
+    const hw = el('hot-window');
+    if (hw) hw.value = String(view.hotWindow);
+    state.hotWindow = view.hotWindow;
+    if (el('dynamic-n')) el('dynamic-n').value = String(view.dynamicN);
+    state.dynamicN = view.dynamicN;
+    const ext = el('toggle-extended-search');
+    if (ext) ext.checked = Boolean(view.extended);
+    state.extendedSearch = Boolean(view.extended);
+    state.favoritesOnly = Boolean(view.favoritesOnly);
+    state.lag = view.lag;
+    if (el('lag-input')) el('lag-input').value = String(view.lag);
+    updateLagPills();
+    showTab(view.tab, false);
+  }
+
+  /* ---------- Preset views ---------- */
+
+  const PRESETS = {
+    'all': { types: ALL_TYPES, anomaly: 'all', sort: 'rareProb', favoritesOnly: false },
+    'atomic-rare': { types: ['head', 'tail', 'zodiac', 'color', 'parity', 'size'], anomaly: 'rare', sort: 'rareProb', favoritesOnly: false },
+    'hot': { types: ALL_TYPES, anomaly: 'hot', sort: 'hotP', favoritesOnly: false },
+    'omission': { types: ALL_TYPES, anomaly: 'all', sort: 'omission', favoritesOnly: false },
+    'cross': { types: ['union', 'intersection'], anomaly: 'all', sort: 'rareProb', favoritesOnly: false },
+    'favorites': { types: ALL_TYPES, anomaly: 'all', sort: 'rareProb', favoritesOnly: true }
+  };
+
+  function sameTypeSet(a, b) {
+    if (a.size !== b.length) return false;
+    return b.every(t => a.has(t));
+  }
+
+  function currentPresetKey(selectedTypes, anomaly, sort) {
+    for (const key of Object.keys(PRESETS)) {
+      const p = PRESETS[key];
+      if (p.anomaly === anomaly && p.sort === sort && p.favoritesOnly === state.favoritesOnly && sameTypeSet(selectedTypes, p.types)) {
+        return key;
+      }
+    }
+    return '';
+  }
+
+  function applyPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    setSelectedTypes(new Set(p.types));
+    el('filter-rare').value = p.anomaly;
+    el('sort-by').value = p.sort;
+    state.favoritesOnly = p.favoritesOnly;
+    el('search-text').value = '';
+    el('filter-k-min').value = '';
+    el('filter-k-max').value = '';
+    state.showAllRows = false;
+    renderResults();
+  }
+
+  function resetViewFilters() {
+    applyPreset('all');
+    const needRecompute = state.hotWindow !== 100 || state.extendedSearch;
+    state.hotWindow = 100;
+    const hw = el('hot-window');
+    if (hw) hw.value = '100';
+    state.extendedSearch = false;
+    const ext = el('toggle-extended-search');
+    if (ext) ext.checked = false;
+    state.showAllRows = false;
+    if (needRecompute) recomputeAll();
+    renderResults();
+  }
+
+  function flashBtn(btn, text) {
+    if (!btn) return;
+    if (!btn.dataset.origText) btn.dataset.origText = btn.textContent;
+    btn.textContent = text;
+    setTimeout(() => { btn.textContent = btn.dataset.origText; }, 1600);
+  }
+
+  function exportCsv() {
+    const btn = el('btn-export-csv');
+    const filtered = getFilteredResults();
+    if (!filtered.length) {
+      flashBtn(btn, '无可导出结果');
+      return;
+    }
+    const csv = Core.buildResultsCsv(filtered, state.allResults.length);
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const latest = state.draws.length ? Core.getIssueId(state.draws[state.draws.length - 1]) : 'latest';
+    a.href = url;
+    a.download = `遗漏筛选-${latest}-近${state.hotWindow}期.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flashBtn(btn, '已导出 ✓');
+  }
+
+  async function copyViewLink() {
+    syncUrlState();
+    const btn = el('btn-copy-link');
+    try {
+      await navigator.clipboard.writeText(location.href);
+      flashBtn(btn, '已复制链接 ✓');
+    } catch (e) {
+      window.prompt('复制下方链接分享当前视图：', location.href);
+    }
+  }
+
+  /* ---------- Active filter chips ---------- */
+
+  function renderActiveFilterChips(selectedTypes, anomaly, query, kMin, kMax) {
+    const box = el('active-filters');
+    if (!box) return;
+    const chips = [];
+    if (selectedTypes.size < ALL_TYPES.length) {
+      const names = ALL_TYPES.filter(t => selectedTypes.has(t)).map(t => TYPE_LABELS[t] || t);
+      chips.push({ key: 'types', label: selectedTypes.size === 0 ? '类型：未选任何类型' : `类型：${names.join('、')}（${selectedTypes.size}/${ALL_TYPES.length}）` });
+    }
+    if (state.favoritesOnly) chips.push({ key: 'favoritesOnly', label: '仅看收藏 ★' });
+    if (anomaly && anomaly !== 'all') chips.push({ key: 'anomaly', label: ANOMALY_LABELS[anomaly] || anomaly });
+    if (query) chips.push({ key: 'q', label: `搜索：“${query}”` });
+    if ((kMin !== null && kMin !== undefined) || (kMax !== null && kMax !== undefined)) {
+      chips.push({ key: 'k', label: `码数 k：${kMin === null || kMin === undefined ? '不限' : kMin} – ${kMax === null || kMax === undefined ? '不限' : kMax}` });
+    }
+    if (state.hotWindow !== 100) chips.push({ key: 'hotWindow', label: `热度窗口：近 ${state.hotWindow} 期` });
+    if (state.extendedSearch) chips.push({ key: 'extended', label: '扩展搜索：开（波色/大小/单双参与并集交集）' });
+
+    if (!chips.length) {
+      box.innerHTML = '';
+      box.classList.add('hidden');
+      return;
+    }
+    box.innerHTML = '<span class="active-filters-label">当前筛选：</span>' + chips.map(c =>
+      `<button type="button" class="filter-chip" data-clear="${escapeHtml(c.key)}" title="清除此项">${escapeHtml(c.label)} <span class="chip-x" aria-hidden="true">×</span></button>`
+    ).join('') + '<button type="button" class="filter-chip filter-chip-all" data-clear="__all">清除全部↺</button>';
+    box.classList.remove('hidden');
+  }
+
+  function clearFilterChip(key) {
+    if (key === '__all') {
+      resetViewFilters();
+      return;
+    }
+    if (key === 'types') setSelectedTypes(new Set(ALL_TYPES));
+    else if (key === 'favoritesOnly') state.favoritesOnly = false;
+    else if (key === 'anomaly') el('filter-rare').value = 'all';
+    else if (key === 'q') el('search-text').value = '';
+    else if (key === 'k') { el('filter-k-min').value = ''; el('filter-k-max').value = ''; }
+    else if (key === 'hotWindow') {
+      state.hotWindow = 100;
+      const hw = el('hot-window');
+      if (hw) hw.value = '100';
+      recomputeAll();
+    } else if (key === 'extended') {
+      state.extendedSearch = false;
+      const ext = el('toggle-extended-search');
+      if (ext) ext.checked = false;
+      recomputeAll();
+    }
+    state.showAllRows = false;
+    renderResults();
   }
 
   function effectiveRareProb(item) {
@@ -314,6 +572,7 @@
 
     const filtered = state.allResults.filter(item => {
       if (!selectedTypes.has(item.type)) return false;
+      if (state.favoritesOnly && !isFavorite(item.id)) return false;
       if (rareFilter === 'rare' && (!item.isRare99 || item.type === 'dynamic')) return false;
       if (rareFilter === 'hot' && (!item.hot || !item.hot.isHot || item.type === 'dynamic')) return false;
       if (rareFilter === 'warm' && (!item.hot || !item.hot.isWarm || item.type === 'dynamic')) return false;
@@ -402,7 +661,9 @@
       state.dynamicN,
       state.customGroups.length,
       state.extendedSearch ? '1' : '0',
-      state.hotWindow
+      state.hotWindow,
+      state.favoritesOnly ? '1' : '0',
+      state.favorites.length
     ].join('|');
     if (filterSig !== state.lastFilterSig) {
       state.lastFilterSig = filterSig;
@@ -411,8 +672,28 @@
 
     el('summary-strip').innerHTML = `
       <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个冷罕见 &lt;1%、<strong style="color:#ea580c;">${totalHot}</strong> 个过热异常 p&lt;1%（均不含动态观察名单；当前显示 <strong>${filtered.length}</strong> 条）</span>
-      <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与分类原因</span>
+      <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与分类原因 · 按 <kbd>/</kbd> 快速搜索</span>
     `;
+
+    const qNow = el('search-text').value.trim();
+    const kMinNow = el('filter-k-min').value.trim() ? Number(el('filter-k-min').value.trim()) : null;
+    const kMaxNow = el('filter-k-max').value.trim() ? Number(el('filter-k-max').value.trim()) : null;
+    renderActiveFilterChips(selectedTypes, rareFilterVal, qNow, kMinNow, kMaxNow);
+
+    const favCountEl = el('fav-count');
+    if (favCountEl) favCountEl.textContent = String(state.favorites.length);
+    const presetKey = currentPresetKey(selectedTypes, rareFilterVal, sortByVal);
+    document.querySelectorAll('#preset-views .preset-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-preset') === presetKey);
+    });
+    const sortArrows = { rareProb: '↑', omission: '↓', hotP: '↑' };
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      const active = th.getAttribute('data-sort') === sortByVal;
+      th.classList.toggle('sorted-th', active);
+      const ind = th.querySelector('.sort-ind');
+      if (ind) ind.textContent = active ? (sortArrows[sortByVal] || '') : '';
+    });
+    syncUrlState();
 
     const mcBanner = el('mc-banner');
     if (selectedTypes.has('union') || selectedTypes.has('intersection')) {
@@ -436,7 +717,7 @@
         const topText = hottest
           ? `当前最热：<strong>${escapeHtml(hottest.name)}</strong>（近 ${state.hotWindow} 期命中 ${hottest.hot.hits} 次，期望约 ${fmtNum(hottest.hot.expected, 1)} 次，倍率 ${fmtNum(hottest.hot.ratio, 2)}×，p=${fmtPValue(hottest.hot.pValue)}）`
           : '';
-        hotBanner.innerHTML = `<strong>🔥 过热异常提醒：</strong>近 <strong>${state.hotWindow}</strong> 期窗口内共 <strong>${totalHot}</strong> 个组合过热（p&lt;1%）、<strong>${totalWarm}</strong> 个偏热（p&lt;5%）。${topText} 过热只描述近期命中次数高于期望 <code>窗口×k/49</code>，不改变每期命中率 <code>k/49</code>，也不预测热势延续或转冷。`;
+        hotBanner.innerHTML = `<strong>🔥 过热异常提醒：</strong>近 <strong>${state.hotWindow}</strong> 期窗口内共 <strong>${totalHot}</strong> 个组合过热（p&lt;1%）、<strong>${totalWarm}</strong> 个偏热（p&lt;5%）。${topText} 过热只描述近期命中次数高于期望 <code>窗口×k/49</code>，不改变每期命中率 <code>k/49</code>，也不预测热势延续或转冷。本次共搜索 ${totalSearched} 个组合（组合间重叠、并非相互独立，仅作量级对照）：纯随机期望约 ${fmtNum(totalSearched * 0.01, 1)} 个达到 p&lt;1%、约 ${fmtNum(totalSearched * 0.05, 1)} 个达到 p&lt;5%；按 Bonferroni 校正，单项 p 需小于约 ${(0.05 / Math.max(1, totalSearched)).toExponential(1)} 才在 5% 家族水平显著。`;
         hotBanner.classList.remove('hidden');
       } else {
         hotBanner.classList.add('hidden');
@@ -447,7 +728,11 @@
     const loadMoreRow = el('load-more-row');
     const loadMoreBtn = el('btn-load-more');
     if (!filtered.length) {
-      const emptyHint = selectedTypes.size === 0 ? '尚未勾选任何组合类型，请在上方勾选至少一种类型。' : '当前筛选条件下没有匹配的组合。';
+      let emptyHint = '当前筛选条件下没有匹配的组合。';
+      if (selectedTypes.size === 0) emptyHint = '尚未勾选任何组合类型，请在上方勾选至少一种类型。';
+      else if (state.favoritesOnly && state.favorites.length === 0) emptyHint = '还没有收藏。点表格组合名前的 ☆ 即可加入收藏，再从「我的收藏」集中查看。';
+      else if (rareFilterVal === 'hot' || rareFilterVal === 'warm') emptyHint = `当前窗口（近 ${state.hotWindow} 期）没有符合的组合。过热在短窗口下尤其少见，可试试切换到近 200 期，或把排序改成「近期热度」看最热的几个。`;
+      else if (rareFilterVal === 'rare') emptyHint = '当前没有组合达到回望罕见概率 <1%。可放宽阈值，或查看「预定义冷异常」预设（含已结束的罕见空窗标记）。';
       tbody.innerHTML = `<tr><td colspan="9" class="empty-state">${emptyHint}</td></tr>`;
       if (loadMoreRow) loadMoreRow.classList.add('hidden');
       return;
@@ -466,6 +751,7 @@
 
     tbody.innerHTML = displayItems.map(item => {
       const isDyn = item.type === 'dynamic';
+      const isFav = isFavorite(item.id);
       const ds = item.dynamicSeries;
       const pctBar = item.thresholdOmission > 0
         ? Math.min(100, Math.round((item.currentOmission / item.thresholdOmission) * 100))
@@ -492,6 +778,7 @@
       return `
         <tr class="${rowClass}" data-id="${escapeHtml(item.id)}" tabindex="0">
           <td>
+            <button type="button" class="fav-btn${isFav ? ' is-fav' : ''}" data-fav="${escapeHtml(item.id)}" aria-pressed="${isFav ? 'true' : 'false'}" aria-label="${isFav ? '取消收藏' : '收藏该组合'}" title="${isFav ? '取消收藏' : '加入收藏'}">${isFav ? '★' : '☆'}</button>
             <span class="row-name">${escapeHtml(item.name)}</span>
             <span class="badge badge-type">${escapeHtml(item.typeLabel)}</span>
             <div class="row-meta">${rowMeta}</div>
@@ -511,6 +798,17 @@
       `;
     }).join('');
 
+    tbody.querySelectorAll('.fav-btn').forEach(btn => {
+      const favHandler = e => {
+        e.stopPropagation();
+        toggleFavorite(btn.getAttribute('data-fav'));
+      };
+      btn.addEventListener('click', favHandler);
+      btn.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      });
+    });
+
     tbody.querySelectorAll('tr[data-id]').forEach(row => {
       const handler = () => {
         const found = state.allResults.find(r => r.id === row.getAttribute('data-id'));
@@ -526,10 +824,76 @@
     });
   }
 
+  function computeHotBuckets(item) {
+    const hot = item && item.hot;
+    if (!hot || !state.draws.length) return null;
+    const w = hot.window;
+    const recent = state.draws.slice(-w);
+    const bucketCount = 10;
+    const size = Math.ceil(w / bucketCount);
+    const numSet = new Set(item.numbers || []);
+    const useZodiac = item.type === 'zodiac' && Boolean(item.zodiacName);
+    const buckets = [];
+    for (let i = 0; i < bucketCount; i++) {
+      const slice = recent.slice(i * size, (i + 1) * size);
+      let hits = 0;
+      for (const d of slice) {
+        let isHit = false;
+        if (useZodiac) {
+          isHit = Core.getSpecialZodiac(d) === item.zodiacName;
+        } else {
+          const sp = Core.getSpecialNumber(d);
+          isHit = sp !== null && numSet.has(sp);
+        }
+        if (isHit) hits++;
+      }
+      buckets.push(hits);
+    }
+    return { buckets, size, perExpected: hot.expected / bucketCount, window: w };
+  }
+
+  function renderHotTrendHtml(item) {
+    const data = computeHotBuckets(item);
+    if (!data) return '';
+    const { buckets, size, perExpected, window } = data;
+    const W = 560;
+    const H = 132;
+    const padL = 30;
+    const padR = 10;
+    const padT = 14;
+    const padB = 24;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxV = Math.max(1, perExpected, ...buckets);
+    const y = v => padT + plotH - (v / maxV) * plotH;
+    const slot = plotW / buckets.length;
+    const barW = Math.max(8, slot * 0.62);
+    const bars = buckets.map((hits, i) => {
+      const x = padL + i * slot + (slot - barW) / 2;
+      const top = y(hits);
+      const fill = hits > perExpected ? '#ea580c' : '#94a3b8';
+      const cx = x + barW / 2;
+      return `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, padT + plotH - top).toFixed(1)}" rx="3" fill="${fill}"></rect>` +
+        `<text x="${cx.toFixed(1)}" y="${(top - 3).toFixed(1)}" text-anchor="middle" font-size="10" fill="#475569">${hits}</text>`;
+    }).join('');
+    const expLine = `<line x1="${padL}" y1="${y(perExpected).toFixed(1)}" x2="${W - padR}" y2="${y(perExpected).toFixed(1)}" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"></line>`;
+    const maxLabel = fmtNum(maxV, Number.isInteger(maxV) ? 0 : 1);
+    const svg = `<svg class="hot-trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="近 ${window} 期分 10 桶命中次数趋势">` +
+      `<text x="2" y="${padT + 8}" font-size="10" fill="#94a3b8">${maxLabel}</text>` +
+      `<text x="14" y="${padT + plotH}" font-size="10" fill="#94a3b8">0</text>` +
+      bars + expLine +
+      `<text x="${(padL + slot / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">最早</text>` +
+      `<text x="${(padL + plotW - slot / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">最近</text>` +
+      `</svg>`;
+    return `<div class="hot-trend-wrap">${svg}<p class="hot-trend-cap">近 ${window} 期分 10 桶（每桶 ${size} 期）：柱为实际命中次数，虚线为每桶期望 ${fmtNum(perExpected, 1)} 次，橙色 = 该桶高于期望。看热度是持续偏高，还是只在最近几桶冲高。</p></div>`;
+  }
+
   function openModal(item) {
     const isDyn = item.type === 'dynamic';
     const ds = item.dynamicSeries;
     el('modal-title').textContent = `${item.name}（${item.k} 码）`;
+    state.modalItemId = item.id;
+    updateModalFavBtn();
     const ballsHtml = item.numbers.map(n => renderBall(n, 'sm')).join('');
     const gap = item.gapStats;
     const lcg = item.lastCompletedGap;
@@ -622,6 +986,7 @@
             <div class="kpi-label">过热 p 值</div>
             <div class="kpi-value" style="font-size:1.05rem;color:${hot.isHot ? '#ea580c' : 'inherit'};">${fmtPValue(hot.pValue)}</div>
             <div class="kpi-sub">二项上尾 P(X≥${hot.hits}) · &lt;1% 为过热</div>
+            <div class="kpi-sub">Bonferroni 校正 p≈${fmtPValue(Core.bonferroniAdjustedP(hot.pValue, state.allResults.length))}（×搜索 ${state.allResults.length} 组，仅量级参考）</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">下期命中率（不变）</div>
@@ -629,6 +994,7 @@
             <div class="kpi-sub">${item.k}/49 · 热不改变概率</div>
           </div>
         </div>
+        ${renderHotTrendHtml(item)}
       </div>` : '';
 
     el('modal-body').innerHTML = `
@@ -711,22 +1077,16 @@
         ${hitsHtml}
       </div>
     `;
+    syncUrlState();
   }
 
   function bindEvents() {
     el('tab-omission').addEventListener('click', () => {
-      el('tab-omission').classList.add('active');
-      el('tab-lag').classList.remove('active');
-      el('panel-omission').classList.remove('hidden');
-      el('panel-lag').classList.add('hidden');
+      showTab('omission');
     });
 
     el('tab-lag').addEventListener('click', () => {
-      el('tab-lag').classList.add('active');
-      el('tab-omission').classList.remove('active');
-      el('panel-lag').classList.remove('hidden');
-      el('panel-omission').classList.add('hidden');
-      renderLag();
+      showTab('lag');
     });
 
     el('type-seg').querySelectorAll('.seg-btn').forEach(btn => {
@@ -841,6 +1201,59 @@
       });
     }
 
+    const presetViews = el('preset-views');
+    if (presetViews) {
+      presetViews.addEventListener('click', e => {
+        const btn = e.target.closest('[data-preset]');
+        if (btn) applyPreset(btn.getAttribute('data-preset'));
+      });
+    }
+
+    const activeFiltersBox = el('active-filters');
+    if (activeFiltersBox) {
+      activeFiltersBox.addEventListener('click', e => {
+        const chip = e.target.closest('[data-clear]');
+        if (chip) clearFilterChip(chip.getAttribute('data-clear'));
+      });
+    }
+
+    const btnCopyLink = el('btn-copy-link');
+    if (btnCopyLink) btnCopyLink.addEventListener('click', copyViewLink);
+    const btnExportCsv = el('btn-export-csv');
+    if (btnExportCsv) btnExportCsv.addEventListener('click', exportCsv);
+    const btnResetFilters = el('btn-reset-filters');
+    if (btnResetFilters) btnResetFilters.addEventListener('click', resetViewFilters);
+
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      const goSort = () => {
+        el('sort-by').value = th.getAttribute('data-sort');
+        state.showAllRows = false;
+        renderResults();
+      };
+      th.addEventListener('click', goSort);
+      th.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          goSort();
+        }
+      });
+    });
+
+    const btnModalFav = el('btn-modal-fav');
+    if (btnModalFav) {
+      btnModalFav.addEventListener('click', () => {
+        if (state.modalItemId) toggleFavorite(state.modalItemId);
+      });
+    }
+
+    window.addEventListener('hashchange', () => {
+      if (location.hash === state.lastUrlHash) return;
+      applyViewState(Core.decodeViewState(location.hash));
+      recomputeAll();
+      renderResults();
+      if (!el('panel-lag').classList.contains('hidden')) renderLag();
+    });
+
     el('btn-hero-detail').addEventListener('click', () => {
       if (state.heroItem) openModal(state.heroItem);
     });
@@ -853,6 +1266,18 @@
       if (evt.key === 'Escape' && !el('detail-modal').classList.contains('hidden')) {
         closeModal();
       }
+    });
+
+    document.addEventListener('keydown', evt => {
+      if (evt.key !== '/') return;
+      const t = evt.target;
+      const tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      evt.preventDefault();
+      if (!el('panel-lag').classList.contains('hidden')) showTab('omission');
+      const search = el('search-text');
+      search.focus();
+      search.select();
     });
   }
 
@@ -907,7 +1332,9 @@
   }
 
   async function init() {
+    state.favorites = loadFavorites();
     bindEvents();
+    applyViewState(Core.decodeViewState(location.hash));
     syncTypeControls();
     el('btn-sync-now').addEventListener('click', syncFromRemote);
     try {
@@ -922,6 +1349,7 @@
       renderMeta();
       recomputeAll();
       renderResults();
+      if (!el('panel-lag').classList.contains('hidden')) renderLag();
     } catch (err) {
       el('data-meta').innerHTML = `<span style="color:var(--danger);">读取 data/draws.json 失败：${escapeHtml(err.message)}</span>`;
       el('result-tbody').innerHTML = '<tr><td colspan="9" class="empty-state">请通过本地 HTTP 服务打开本页面。</td></tr>';
