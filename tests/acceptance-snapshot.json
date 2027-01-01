@@ -1,0 +1,237 @@
+{
+  "generatedFrom": {
+    "drawCount": 1826,
+    "latestId": "2026-365",
+    "latestDate": "2026-12-31",
+    "latestSpecial": 41
+  },
+  "yearZodiac": "马",
+  "zodiacMap": {
+    "鼠": [
+      7,
+      19,
+      31,
+      43
+    ],
+    "牛": [
+      6,
+      18,
+      30,
+      42
+    ],
+    "虎": [
+      5,
+      17,
+      29,
+      41
+    ],
+    "兔": [
+      4,
+      16,
+      28,
+      40
+    ],
+    "龙": [
+      3,
+      15,
+      27,
+      39
+    ],
+    "蛇": [
+      2,
+      14,
+      26,
+      38
+    ],
+    "马": [
+      1,
+      13,
+      25,
+      37,
+      49
+    ],
+    "羊": [
+      12,
+      24,
+      36,
+      48
+    ],
+    "猴": [
+      11,
+      23,
+      35,
+      47
+    ],
+    "鸡": [
+      10,
+      22,
+      34,
+      46
+    ],
+    "狗": [
+      9,
+      21,
+      33,
+      45
+    ],
+    "猪": [
+      8,
+      20,
+      32,
+      44
+    ]
+  },
+  "rareAtomicsCount": 0,
+  "tail9": {
+    "currentOmission": 3,
+    "lastHit": {
+      "issue": "2026-362",
+      "date": "2026-12-28",
+      "special": 49,
+      "index": 1822
+    },
+    "isRare99": false,
+    "rareProb": 0.7240520531411232,
+    "lastCompletedGap": {
+      "gapLength": 76,
+      "startIssue": "2026-285",
+      "startSpecial": 19,
+      "endIssue": "2026-362",
+      "endSpecial": 49
+    }
+  },
+  "unionTail9Rat": {
+    "k": 8,
+    "currentOmission": 2,
+    "lastHit": {
+      "issue": "2026-363",
+      "date": "2026-12-29",
+      "special": 7,
+      "index": 1823
+    },
+    "isRare99": false,
+    "rareProb": 0.7001249479383591
+  },
+  "head3": {
+    "currentOmission": 4,
+    "lastHit": {
+      "issue": "2026-361",
+      "date": "2026-12-27",
+      "special": 30,
+      "index": 1821
+    },
+    "lastCompletedGap": {
+      "gapLength": 42,
+      "startIssue": "2026-318",
+      "startSpecial": 38,
+      "endIssue": "2026-361",
+      "endSpecial": 30
+    }
+  },
+  "single29": {
+    "currentOmission": 174,
+    "isRare99": false,
+    "rareProb": 0.02766033135411143
+  },
+  "lag11": {
+    "currentOmission": 0,
+    "lastHit": {
+      "issue": "2026-365",
+      "special": 41,
+      "sourceIssue": "2026-354"
+    }
+  },
+  "lag10": {
+    "currentOmission": 14,
+    "lastHit": {
+      "issue": "2026-351",
+      "special": 42,
+      "sourceIssue": "2026-341"
+    }
+  },
+  "dynamic7": {
+    "count": 1542,
+    "current": 84,
+    "median": 95,
+    "mean": 95.93385214007782,
+    "min": 72,
+    "max": 134,
+    "percentile": 17
+  },
+  "dynamic5": {
+    "count": 1542,
+    "current": 94,
+    "median": 110,
+    "mean": 112.09597924773023,
+    "min": 81,
+    "max": 163,
+    "percentile": 11
+  },
+  "hot": {
+    "searchedCount": 434,
+    "windows": {
+      "30": {
+        "hotCount": 0,
+        "warmCount": 20,
+        "hotGroups": []
+      },
+      "50": {
+        "hotCount": 0,
+        "warmCount": 7,
+        "hotGroups": []
+      },
+      "100": {
+        "hotCount": 1,
+        "warmCount": 13,
+        "hotGroups": [
+          {
+            "name": "尾数3 ∪ 生肖蛇",
+            "k": 9,
+            "window": 100,
+            "hits": 30,
+            "expected": 18.367346938775512,
+            "ratio": 1.633333333333333,
+            "pValue": 0.003243188855091561,
+            "isHot": true,
+            "isWarm": true
+          }
+        ]
+      },
+      "200": {
+        "hotCount": 1,
+        "warmCount": 13,
+        "hotGroups": [
+          {
+            "name": "小 (01-24)",
+            "k": 24,
+            "window": 200,
+            "hits": 118,
+            "expected": 97.95918367346938,
+            "ratio": 1.2045833333333333,
+            "pValue": 0.002815190614814167,
+            "isHot": true,
+            "isWarm": true
+          }
+        ]
+      }
+    },
+    "small200": {
+      "window": 200,
+      "hits": 118,
+      "expected": 97.95918367346938,
+      "ratio": 1.2045833333333333,
+      "pValue": 0.002815190614814167,
+      "isHot": true,
+      "isWarm": true
+    },
+    "tail9At100": {
+      "window": 100,
+      "hits": 3,
+      "expected": 10.204081632653061,
+      "ratio": 0.294,
+      "pValue": 0.9983852933986074,
+      "isHot": false,
+      "isWarm": false
+    }
+  }
+}

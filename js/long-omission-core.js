@@ -974,11 +974,19 @@
       '组合', '类型', '号码', '码数k', '当前遗漏', '回望罕见概率', '每期命中率',
       '上次命中期号', '上次命中日期', '上次特码',
       '热度窗口期数', '窗口实际命中', '窗口期望命中', '热度倍率', '过热p值', '校正后p值(Bonferroni)',
+      '四窗口最热期数', '四窗口最热p值', '四窗口过热次数', '四窗口偏热次数',
       '过热异常', '冷罕见<1%', '观察意义'
     ];
     const lines = [header.map(escapeCsvCell).join(',')];
     for (const item of list) {
       const hot = item && item.hot ? item.hot : {};
+      const matrix = item && Array.isArray(item.hotMatrix) && item.hotMatrix.length ? item.hotMatrix : [hot];
+      const matrixClean = matrix.filter(h => h && Number.isFinite(h.pValue));
+      const hottest = matrixClean.length
+        ? matrixClean.slice().sort((a, b) => a.pValue - b.pValue)[0]
+        : {};
+      const hotWindowCount = matrixClean.filter(h => h.isHot).length;
+      const warmWindowCount = matrixClean.filter(h => h.isWarm).length;
       const last = item && item.lastHit ? item.lastHit : {};
       const obsLevel = item && item.obs ? (item.obs.level || '') : '';
       const row = [
@@ -998,6 +1006,10 @@
         fmtCsvDecimal(hot.ratio, 4),
         fmtCsvDecimal(hot.pValue),
         Number.isFinite(hot.pValue) ? fmtCsvDecimal(bonferroniAdjustedP(hot.pValue, tests)) : '',
+        Number.isFinite(hottest.window) ? hottest.window : '',
+        fmtCsvDecimal(hottest.pValue),
+        hotWindowCount,
+        warmWindowCount,
         hot.isHot ? '是' : '否',
         item && item.isRare99 ? '是' : '否',
         obsLevel
@@ -1147,6 +1159,91 @@
       : current.concat([target]);
   }
 
+  const HOT_MATRIX_WINDOWS = [30, 50, 100, 200];
+
+  /**
+   * Compute hot statistics for several recent windows at once, so a
+   * combination can be judged across windows instead of cherry-picking
+   * the single window that happens to look hottest. Windows are
+   * sanitized to unique positive integers in ascending order; each
+   * entry has exactly the computeHotStats shape.
+   */
+  function computeHotMatrix(draws, group, windows) {
+    const requested = Array.isArray(windows) && windows.length ? windows : HOT_MATRIX_WINDOWS;
+    const seen = new Set();
+    const clean = [];
+    for (const w of requested) {
+      const n = Math.trunc(Number(w));
+      if (Number.isFinite(n) && n > 0 && !seen.has(n)) {
+        seen.add(n);
+        clean.push(n);
+      }
+    }
+    clean.sort((a, b) => a - b);
+    const finalWindows = clean.length ? clean : HOT_MATRIX_WINDOWS.slice();
+    return finalWindows.map(w => computeHotStats(draws, group, w));
+  }
+
+  // Bucket lower edges for completed-gap distribution. Bucket i covers
+  // [edges[i], edges[i+1]-1]; the last bucket is [edges[last], Infinity).
+  const GAP_DISTRIBUTION_EDGES = [0, 1, 2, 3, 4, 6, 9, 14, 21, 32, 48, 72, 108, 162];
+
+  /**
+   * Distribution of completed gaps vs the theoretical geometric
+   * distribution for a group with per-draw hit probability p = k/49.
+   * For a geometric gap G (misses between hits), P(G <= x) = 1-(1-p)^(x+1).
+   * The current (still open) omission is NOT included in the historical
+   * buckets; it is only reported via currentBucketIndex for annotation.
+   */
+  function buildGapDistribution(completedGaps, k, currentOmission) {
+    const kk = Number(k);
+    const p = Number.isFinite(kk) ? Math.max(0, Math.min(1, kk / TOTAL_NUMBERS)) : 0;
+    const gaps = (Array.isArray(completedGaps) ? completedGaps : [])
+      .map(g => Math.trunc(Number(g)))
+      .filter(g => Number.isFinite(g) && g >= 0);
+    const total = gaps.length;
+
+    function cdf(x) {
+      if (x < 0) return 0;
+      if (p <= 0) return 0;
+      if (p >= 1) return 1;
+      if (!Number.isFinite(x)) return 1;
+      return 1 - Math.pow(1 - p, x + 1);
+    }
+
+    const buckets = GAP_DISTRIBUTION_EDGES.map((start, i) => {
+      const isLast = i === GAP_DISTRIBUTION_EDGES.length - 1;
+      const end = isLast ? Infinity : GAP_DISTRIBUTION_EDGES[i + 1] - 1;
+      const actual = gaps.reduce((acc, g) => (g >= start && g <= end ? acc + 1 : acc), 0);
+      const expected = total * (cdf(end) - cdf(start - 1));
+      const label = isLast ? `${start}+` : (end === start ? `${start}` : `${start}–${end}`);
+      return { label, min: start, max: end, actual, expected };
+    });
+
+    const cur = Number.isFinite(Number(currentOmission)) && currentOmission !== null && currentOmission !== undefined
+      ? Math.trunc(Number(currentOmission))
+      : null;
+    let currentBucketIndex = -1;
+    if (cur !== null && cur >= 0) {
+      for (let i = 0; i < buckets.length; i++) {
+        if (cur >= buckets[i].min && cur <= buckets[i].max) {
+          currentBucketIndex = i;
+          break;
+        }
+      }
+    }
+
+    return {
+      buckets,
+      totalGaps: total,
+      k: Number.isFinite(kk) ? kk : 0,
+      hitProb: p,
+      theoreticalMean: p > 0 && p < 1 ? (1 - p) / p : (p >= 1 ? 0 : null),
+      currentOmission: cur,
+      currentBucketIndex
+    };
+  }
+
   return {
     TOTAL_NUMBERS,
     ZODIAC_ORDER,
@@ -1186,6 +1283,8 @@
     defaultViewState,
     normalizeFavoriteIds,
     toggleFavoriteId,
+    computeHotMatrix,
+    buildGapDistribution,
     assessObservability
   };
 });

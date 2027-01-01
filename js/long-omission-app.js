@@ -380,19 +380,28 @@
     return '';
   }
 
+  function renderHotMatrixMini(item) {
+    const m = item && item.hotMatrix;
+    if (!m || !m.length || item.type === 'dynamic') return '';
+    if (!m.some(h => h.isHot || h.isWarm)) return '';
+    const parts = m.map(h => `${h.window}期 ${fmtNum(h.ratio, 1)}×${h.isHot ? '🔥' : ''}`).join(' · ');
+    return `<span class="sub-human hot-mini" title="多窗口热度倍率（30/50/100/200期）">${parts}</span>`;
+  }
+
   function renderHotCell(item) {
     const hot = item && item.hot;
     if (!hot) return '<span style="color:var(--muted);">-</span>';
     const badge = renderHotBadge(item);
     const detail = `${hot.hits}/${fmtNum(hot.expected, 1)} 次 · ${fmtNum(hot.ratio, 2)}×`;
     const pText = `p=${fmtPValue(hot.pValue)}`;
+    const mini = renderHotMatrixMini(item);
     if (item.type === 'dynamic') {
       return `<span class="sub-human">${detail}<br/>仅观察名单</span>`;
     }
     if (hot.isHot || hot.isWarm) {
-      return `${badge}<span class="sub-human">${detail} · ${pText}</span>`;
+      return `${badge}<span class="sub-human">${detail} · ${pText}</span>${mini}`;
     }
-    return `<span class="sub-human">${detail} · ${pText}</span>`;
+    return `<span class="sub-human">${detail} · ${pText}</span>${mini}`;
   }
 
   function setSyncPill(stateClass, text) {
@@ -422,7 +431,9 @@
       .map(g => {
         const stats = Core.computeGroupStats(state.draws, g);
         stats.obs = Core.assessObservability(g, stats);
-        stats.hot = Core.computeHotStats(state.draws, g, state.hotWindow);
+        stats.hotMatrix = Core.computeHotMatrix(state.draws, g, [30, 50, 100, 200]);
+        stats.hot = stats.hotMatrix.find(h => h.window === state.hotWindow)
+          || Core.computeHotStats(state.draws, g, state.hotWindow);
         stats.hotObs = Core.assessHotness(g, stats.hot);
         if (g.type === 'dynamic') {
           stats.dynamicSeries = dynamicSeries;
@@ -852,6 +863,81 @@
     return { buckets, size, perExpected: hot.expected / bucketCount, window: w };
   }
 
+  function renderHotMatrixTable(item) {
+    const m = item && item.hotMatrix;
+    if (!m || !m.length) return '';
+    const isDyn = item.type === 'dynamic';
+    const rows = m.map(h => {
+      const isCurrent = !isDyn && h.window === item.hot.window;
+      const adj = Core.bonferroniAdjustedP(h.pValue, state.allResults.length);
+      let badge;
+      if (isDyn) badge = '<span style="color:var(--muted);">仅观察</span>';
+      else if (h.isHot) badge = '<span class="badge badge-hot">过热异常</span>';
+      else if (h.isWarm) badge = '<span class="badge badge-warm">偏热</span>';
+      else badge = '<span style="color:var(--muted);">—</span>';
+      return `<tr class="${isCurrent ? 'matrix-current' : ''}">` +
+        `<td>近 ${h.window} 期${isCurrent ? '（当前）' : ''}</td>` +
+        `<td class="num">${h.hits}</td><td class="num">${fmtNum(h.expected, 1)}</td>` +
+        `<td class="num">${fmtNum(h.ratio, 2)}×</td><td class="num">${fmtPValue(h.pValue)}</td>` +
+        `<td class="num">${fmtPValue(adj)}</td><td>${badge}</td></tr>`;
+    }).join('');
+    return `<div class="hot-matrix-wrap"><h5>多窗口热度矩阵（30 / 50 / 100 / 200 期同时看）</h5>` +
+      `<div class="table-scroll matrix-scroll"><table class="data-table matrix-table"><thead><tr>` +
+      `<th>窗口</th><th class="num">实际命中</th><th class="num">期望命中</th><th class="num">倍率</th><th class="num">p值</th><th class="num">校正后p</th><th>状态</th>` +
+      `</tr></thead><tbody>${rows}</tbody></table></div>` +
+      `<p class="hot-matrix-cap">四个窗口同时对照：只在单一窗口达标、其他窗口平平，往往是挑窗口挑出来的巧合；多个窗口一致偏高才值得多看一眼，但仍不预测下期延续。</p></div>`;
+  }
+
+  function renderGapDistributionHtml(item) {
+    if (!item || item.type === 'dynamic') return '';
+    const dist = Core.buildGapDistribution(item.completedGaps || [], item.k, item.currentOmission);
+    if (!dist || dist.totalGaps < 2) {
+      return `<div class="detail-section"><h4>历史空窗分布 vs 理论几何分布</h4><p style="margin:0;font-size:0.84rem;color:var(--muted);">已完成空窗不足 2 段，暂无法绘制分布。</p></div>`;
+    }
+    const W = 560;
+    const H = 196;
+    const padL = 36;
+    const padR = 12;
+    const padT = 18;
+    const padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxV = Math.max(1, ...dist.buckets.map(b => Math.max(b.actual, b.expected)));
+    const y = v => padT + plotH - (v / maxV) * plotH;
+    const slot = plotW / dist.buckets.length;
+    const barW = Math.max(4, slot * 0.3);
+    const step = slot * 0.05;
+    const centers = [];
+    const bars = dist.buckets.map((b, i) => {
+      const cx = padL + i * slot + slot / 2;
+      centers.push(cx);
+      const ax = cx - barW - step / 2;
+      const ex = cx + step / 2;
+      const ay = y(b.actual);
+      const ey = y(b.expected);
+      return `<rect x="${ax.toFixed(1)}" y="${ay.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, padT + plotH - ay).toFixed(1)}" rx="2" fill="#2563eb"></rect>` +
+        `<rect x="${ex.toFixed(1)}" y="${ey.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, padT + plotH - ey).toFixed(1)}" rx="2" fill="#f59e0b" opacity="0.88"></rect>` +
+        `<text x="${cx.toFixed(1)}" y="${(padT + plotH + 13).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#64748b">${escapeHtml(b.label)}</text>`;
+    }).join('');
+    const maxLabel = fmtNum(maxV, Number.isInteger(maxV) ? 0 : 1);
+    let marker = '';
+    if (dist.currentBucketIndex >= 0) {
+      const cx = centers[dist.currentBucketIndex];
+      const lx = Math.max(padL + 34, Math.min(W - padR - 34, cx));
+      marker = `<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4 3"></line>` +
+        `<text x="${lx.toFixed(1)}" y="${(padT - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dc2626">当前 ${dist.currentOmission} 期</text>`;
+    }
+    const svg = `<svg class="gap-dist-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="历史空窗分布与理论几何分布对比">` +
+      `<text x="2" y="${padT + 8}" font-size="10" fill="#94a3b8">${maxLabel}</text>` +
+      `<text x="18" y="${padT + plotH}" font-size="10" fill="#94a3b8">0</text>` +
+      `<line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1"></line>` +
+      bars + marker + `</svg>`;
+    return `<div class="detail-section"><h4>历史空窗分布 vs 理论几何分布</h4>${svg}` +
+      `<p class="gap-dist-cap"><span class="legend-swatch legend-actual"></span>实际已完成空窗（${dist.totalGaps} 段）` +
+      `<span class="legend-swatch legend-expected"></span>理论期望（几何分布，按每期命中率 ${fmtPct(dist.hitProb, 1)}）` +
+      `· 横轴为中间空窗期数，红色虚线为当前尚未结束的空窗（${dist.currentOmission} 期，不计入左侧历史柱）。无论历史空窗长什么样，下一期命中率恒为 ${item.k}/49。</p></div>`;
+  }
+
   function renderHotTrendHtml(item) {
     const data = computeHotBuckets(item);
     if (!data) return '';
@@ -994,6 +1080,7 @@
             <div class="kpi-sub">${item.k}/49 · 热不改变概率</div>
           </div>
         </div>
+        ${renderHotMatrixTable(item)}
         ${renderHotTrendHtml(item)}
       </div>` : '';
 
@@ -1011,6 +1098,8 @@
       </div>
 
       ${metricsHtml}
+
+      ${renderGapDistributionHtml(item)}
 
       <div class="detail-section">
         <h4>${isDyn ? '动态序列说明' : '最近一次完整空窗（不含当前未结束段）'}</h4>

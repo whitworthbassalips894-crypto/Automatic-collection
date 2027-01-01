@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/long-omission.test.mjs",
+    "snapshot": "node scripts/update-acceptance-snapshot.mjs",
     "start": "node scripts/serve.mjs"
   }
 }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../js/long-omission-core.js';
+import { writeAcceptanceSnapshot } from './acceptance-snapshot-lib.mjs';
 
 const Core = globalThis.LongOmissionCore;
 const __filename = fileURLToPath(import.meta.url);
@@ -41,6 +42,11 @@ async function main() {
 
   if (result.changed) {
     fs.writeFileSync(LOCAL_PATH, JSON.stringify(result.payload, null, 2) + '\n', 'utf8');
+    // Keep the golden acceptance snapshot in lock-step with the new data
+    // so `npm test` stays green after an automated sync commit. The sync
+    // workflow commits tests/acceptance-snapshot.json together with data.
+    const snapshot = writeAcceptanceSnapshot(ROOT, result.payload);
+    console.log(`[sync-draws] Refreshed tests/acceptance-snapshot.json (from ${snapshot.generatedFrom.latestId})`);
     console.log(`[sync-draws] Added ${result.added.length} new draw(s). Latest: ${result.payload.latestId} (${result.payload.latestDate}), total: ${result.payload.totalCount}`);
   } else {
     console.log(`[sync-draws] No new contiguous draws to add. Latest remains: ${result.payload.latestId} (${result.payload.latestDate})`);
