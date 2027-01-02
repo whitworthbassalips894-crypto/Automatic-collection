@@ -664,16 +664,16 @@
     if (type === 'dynamic') {
       return {
         level: 'selection-effect',
-        badge: '选择效应',
-        reason: '动态最久 Top N 是按当前遗漏事后挑出来的组合，必然显得罕见；仅作观察名单，无统计信号，没有预测意义。'
+        badge: '只是筛出来的',
+        reason: '这个组合是临时现拼的：把此刻等得最久的号码挑出来拼在一起。它看起来很冷，只是因为挑的标准就是"等得久"，没有规律可言，只能看看。'
       };
     }
 
     if (type === 'union' || type === 'intersection') {
       return {
         level: 'selection-effect',
-        badge: '选择效应',
-        reason: '两两并集/交集属于大量组合搜索后的事后筛选结果，存在多重比较效应；筛出的只是搜索结果，无统计信号意义。'
+        badge: '只是筛出来的',
+        reason: '这个组合是把两个组拼起来、从很多拼法里筛出来的。拼法越多，越容易碰巧筛到看起来罕见的，这很正常，不用当信号。'
       };
     }
 
@@ -682,14 +682,14 @@
       if (lag === 10 || lag === 11) {
         return {
           level: 'meaningful',
-          badge: '值得观察',
-          reason: `L=${lag} 是事先限定的少数预设模式，可作为“可观察的模式空窗”记录；但仍不预测下期结果。`
+          badge: '值得多留意',
+          reason: `隔 ${lag} 期看是事先说好只看的几个固定看法之一，它空窗久值得记一笔；但仍不预测下一期结果。`
         };
       }
       return {
         level: 'descriptive-only',
-        badge: '仅供参考',
-        reason: '非预设的刚好前 L 期平码模式，仅供历史描述观察，不构成预测信号。'
+        badge: '仅供看看',
+        reason: '这不是事先说好的固定看法，只记录历史、仅供看看。'
       };
     }
 
@@ -698,8 +698,8 @@
       if (isRare99) {
         return {
           level: 'meaningful',
-          badge: '值得观察',
-          reason: '这是预先定义的固定分组，当前遗漏达到回望罕见概率 <1%（历史上少见），属正在发生的罕见空窗，仍在继续；仅供记录观察，下期概率不变。'
+          badge: '值得多留意',
+          reason: '这是老早就分好的固定组（不是现拼的），它已经很久没出了，这段等待在历史上少见；下一期机会不变，不会因为等得久就变大。'
         };
       }
       const lcg = stats && stats.lastCompletedGap;
@@ -708,24 +708,24 @@
         if (lcgRareProb < 0.01) {
           return {
             level: 'meaningful',
-            badge: '值得观察',
-            reason: `这是预先定义的固定分组，最近一次已完成空窗 ${lcg.gapLength} 期（${lcg.startIssue} → ${lcg.endIssue}）达到回望罕见概率 <1%（约 ${(lcgRareProb * 100).toFixed(4)}%），即使当前遗漏已归 ${currentOmission}，仍保留为真实历史罕见事件。`
+            badge: '值得多留意',
+            reason: `这是老早就分好的固定组。上一次等待长达 ${lcg.gapLength} 期（${lcg.startIssue} → ${lcg.endIssue}），这在历史上很少见；就算现在已经出过了（现在只等了 ${currentOmission} 期），也值得记一笔。下一期机会不变。`
           };
         }
       }
       return {
         level: 'descriptive-only',
-        badge: '仅供参考',
+        badge: '仅供看看',
         reason: type === 'single'
-          ? '这是预先定义的单个号码，当前未达回望罕见概率 <1%；注意最冷单号榜属于 49 个号码里事后挑最久的，下期命中率仍为 1/49。'
-          : '这是预先定义的固定分组，当前遗漏处于正常随机波动范围内，仅供观察记录。'
+          ? '单个号码本来就要平均等约 49 期才轮到一次，现在还不算特别久；而且"最冷的单号"是现从 49 个号码里挑最久的，别太当真，下一期机会仍为 1/49。'
+          : '这是老早就分好的固定组，现在还没等到特别久，算正常范围，仅供记录。'
       };
     }
 
     return {
       level: 'descriptive-only',
-      badge: '仅供参考',
-      reason: '自定义组合仅作观察记录，不构成统计预测信号。'
+      badge: '仅供看看',
+      reason: '自己拼的组合，只作记录看看。'
     };
   }
 
@@ -874,8 +874,8 @@
     if (type === 'dynamic') {
       return {
         level: 'selection-effect',
-        badge: '选择效应',
-        reason: '动态最久 Top N 是按当前遗漏事后挑出的组合，其近期频率同样受选择效应影响；仅作观察名单，无统计信号。'
+        badge: '只是筛出来的',
+        reason: '这个组合是临时现拼的，它的冷热也只是挑出来的结果，看看就好。'
       };
     }
 
@@ -883,21 +883,21 @@
       if (isHot) {
         return {
           level: 'selection-effect',
-          badge: '选择效应',
-          reason: `两两并集/交集属于大量组合搜索后的事后筛选结果。近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，p=${pValue.toExponential(2)}）虽达过热门槛，但存在多重比较效应，无统计信号意义。`
+          badge: '只是筛出来的',
+          reason: `这是很多拼法里筛出来的组合。近 ${w} 期它出了 ${hits} 次（平时大概 ${expected.toFixed(1)} 次），确实偏多，但拼法本身就很多，碰巧偏多也正常，别当信号。`
         };
       }
       if (isWarm) {
         return {
           level: 'descriptive-only',
-          badge: '仅供参考',
-          reason: `两两并集/交集近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，p=${pValue.toExponential(2)}），偏热但属大量搜索中的事后筛选，仅供参考。`
+          badge: '仅供看看',
+          reason: `近 ${w} 期出了 ${hits} 次（平时大概 ${expected.toFixed(1)} 次），有点偏多，但这是很多拼法里筛出来的，仅供看看。`
         };
       }
       return {
         level: 'descriptive-only',
-        badge: '仅供参考',
-        reason: '两两并集/交集属于大量组合搜索后的事后筛选结果，近期频率仅供描述观察。'
+        badge: '仅供看看',
+        reason: '这是很多拼法里筛出来的组合，最近的冷热都只供描述着看。'
       };
     }
 
@@ -907,20 +907,20 @@
         return {
           level: 'hot',
           badge: '过热异常',
-          reason: `这是预先定义的固定分组，近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，倍率 ${(hot.ratio || 0).toFixed(2)}×，p=${pValue.toExponential(2)} <1%），属近期显著偏热；但每期命中率仍为 k/49，不预测下期延续。`
+          reason: `这是老早就分好的固定组。近 ${w} 期它出了 ${hits} 次，平时大概只出 ${expected.toFixed(1)} 次，多出不少（约 ${(hot.ratio || 0).toFixed(2)} 倍）。但下一期机会仍是号码个数/49，不预测它还会继续热。`
         };
       }
       if (isWarm) {
         return {
           level: 'warm',
-          badge: '偏热',
-          reason: `这是预先定义的固定分组，近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，倍率 ${(hot.ratio || 0).toFixed(2)}×，p=${pValue.toExponential(2)} <5%），略偏热但未达过热门槛，仅供观察。`
+          badge: '有点热',
+          reason: `这是老早就分好的固定组。近 ${w} 期出了 ${hits} 次（平时大概 ${expected.toFixed(1)} 次），有点偏多，但还没到"特别热"的程度，仅供观察。`
         };
       }
       return {
         level: 'descriptive-only',
-        badge: '仅供参考',
-        reason: `这是预先定义的固定分组，近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次），处于正常随机波动范围内，仅供观察记录。`
+        badge: '仅供看看',
+        reason: `这是老早就分好的固定组。近 ${w} 期出了 ${hits} 次，平时大概 ${expected.toFixed(1)} 次，算正常波动，仅供记录。`
       };
     }
 
@@ -928,13 +928,13 @@
       return {
         level: 'hot',
         badge: '过热异常',
-        reason: `自定义组合近 ${w} 期命中 ${hits} 次（期望约 ${expected.toFixed(1)} 次，p=${pValue.toExponential(2)} <1%），近期偏热；仅作观察记录，不构成预测信号。`
+        reason: `自己拼的组合，近 ${w} 期出了 ${hits} 次（平时大概 ${expected.toFixed(1)} 次），最近偏热；只作记录，不预测下一期。`
       };
     }
     return {
       level: 'descriptive-only',
-      badge: '仅供参考',
-      reason: '自定义组合近期频率仅作观察记录。'
+      badge: '仅供看看',
+      reason: '自己拼的组合，最近的冷热只作记录看看。'
     };
   }
 
@@ -971,11 +971,11 @@
       ? Number(totalSearched)
       : list.length;
     const header = [
-      '组合', '类型', '号码', '码数k', '当前遗漏', '回望罕见概率', '每期命中率',
+      '组名', '类型', '号码', '有几个号码', '已等了多少期没出', '等这么久有多罕见', '下一期机会',
       '上次命中期号', '上次命中日期', '上次特码',
-      '热度窗口期数', '窗口实际命中', '窗口期望命中', '热度倍率', '过热p值', '校正后p值(Bonferroni)',
-      '四窗口最热期数', '四窗口最热p值', '四窗口过热次数', '四窗口偏热次数',
-      '过热异常', '冷罕见<1%', '观察意义'
+      '看最近多少期', '实际出了几次', '平时大概会出几次', '比平时多几倍', '有多反常(p值)', '算进总数后有多反常',
+      '四个窗口里最热的是哪段', '最热那段有多反常', '四段里特别热的段数', '四段里有点热的段数',
+      '最近特别热', '很久没出了', '怎么看'
     ];
     const lines = [header.map(escapeCsvCell).join(',')];
     for (const item of list) {

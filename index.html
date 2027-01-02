@@ -15,7 +15,7 @@
           <div class="brand-mark" aria-hidden="true">漏</div>
           <div class="brand-text">
             <h1>超长遗漏组合筛选器</h1>
-            <p class="subtitle">仅按特码（第 7 个号码）回望统计 · 不预测下期必开</p>
+            <p class="subtitle">只看每期最后一个号码（特码）的历史记录 · 不预测下一期</p>
           </div>
         </div>
         <div class="topbar-right">
@@ -44,89 +44,89 @@
     <!-- 温度计式概览条 -->
     <section class="card">
       <div class="card-head">
-        <h2>当前遗漏温度计</h2>
+        <h2>一眼看清：谁在等、谁在热</h2>
         <span class="card-head-meta" id="thermo-meta">回望统计 · 不影响每期独立概率</span>
       </div>
       <div class="thermo-grid">
         <div class="thermo-item">
-          <div class="thermo-label"><span class="status-dot red"></span>原子组回望罕见 &lt;1%</div>
+          <div class="thermo-label"><span class="status-dot red"></span>老早就分好的组里，已经很久没出的</div>
           <div class="thermo-value rare-num" id="kpi-rare-count">-</div>
           <div class="thermo-sub" id="kpi-total-searched">共搜索 - 个组合</div>
         </div>
         <div class="thermo-item">
-          <div class="thermo-label"><span class="status-dot amber"></span>值得观察（原子组）</div>
+          <div class="thermo-label"><span class="status-dot amber"></span>值得多留意的（老早就分好的组）</div>
           <div class="thermo-value" id="kpi-atomic-rare">-</div>
-          <div class="thermo-sub">预定义固定组 · 含已完成罕见空窗</div>
+          <div class="thermo-sub">以前出现过特别长的空窗也算在内</div>
         </div>
         <div class="thermo-item">
-          <div class="thermo-label"><span class="status-dot blue"></span>最久未出遗漏</div>
+          <div class="thermo-label"><span class="status-dot blue"></span>等得最久的那个</div>
           <div class="thermo-value" id="kpi-top-omit">-</div>
           <div class="thermo-sub" id="kpi-top-last">上次命中 -</div>
         </div>
         <div class="thermo-item">
-          <div class="thermo-label"><span class="status-dot slate"></span>距 1% 阈值还差</div>
+          <div class="thermo-label"><span class="status-dot slate"></span>离"很罕见"还差多少期</div>
           <div class="thermo-value" id="kpi-top-remain">-</div>
           <div class="thermo-sub" id="kpi-top-next">下期命中率仍是 -</div>
         </div>
         <div class="thermo-item">
-          <div class="thermo-label" id="kpi-hot-label"><span class="status-dot orange"></span>过热异常（近100期 p&lt;1%）</div>
+          <div class="thermo-label" id="kpi-hot-label"><span class="status-dot orange"></span>最近特别热的（近100期）</div>
           <div class="thermo-value hot-num" id="kpi-hot-count">-</div>
-          <div class="thermo-sub" id="kpi-hot-sub">偏热（p&lt;5%）- 个</div>
+          <div class="thermo-sub" id="kpi-hot-sub">还有 - 个"有点热"</div>
         </div>
       </div>
     </section>
 
-    <!-- 主推焦点卡片（当前最罕见组合 + 波色号码球） -->
+    <!-- 主推焦点卡片（目前等得最久、最少见的组合 + 波色号码球） -->
     <section class="card hero-card" id="hero-card">
       <div class="card-head">
-        <h2>当前最罕见组合</h2>
+        <h2>目前等得最久、最少见的组合</h2>
         <span class="card-head-meta" id="hero-badge-slot"></span>
       </div>
       <div class="hero-top">
         <div class="hero-title" id="kpi-top-name">正在计算...</div>
-        <button type="button" class="btn btn-sm" id="btn-hero-detail">查看时间线详情</button>
+        <button type="button" class="btn btn-sm" id="btn-hero-detail">看详细记录</button>
       </div>
       <div class="hero-balls" id="hero-balls"></div>
       <div class="hero-metrics">
         <div class="hero-metric">
-          <div class="hero-metric-label">当前遗漏</div>
+          <div class="hero-metric-label">已经等了多少期没出</div>
           <div class="hero-metric-value rare-num" id="hero-omit">-</div>
         </div>
         <div class="hero-metric">
-          <div class="hero-metric-label">回望罕见概率</div>
+          <div class="hero-metric-label">等这么久，有多罕见</div>
           <div class="hero-metric-value rare-num" id="hero-prob">-</div>
         </div>
         <div class="hero-metric">
-          <div class="hero-metric-label">下期命中率（不变）</div>
+          <div class="hero-metric-label">下一期轮到的机会（不变）</div>
           <div class="hero-metric-value" id="hero-hitprob">-</div>
         </div>
         <div class="hero-metric">
-          <div class="hero-metric-label">1% 阈值期数</div>
+          <div class="hero-metric-label">等到多少期就很罕见了</div>
           <div class="hero-metric-value" id="hero-threshold">-</div>
         </div>
       </div>
       <p class="hero-footnote" id="hero-footnote">
-        回望罕见概率仅衡量这段空窗已经发生的罕见程度，<strong>不是</strong>下期命中率。
+        等了这么久只是说明这段时间少见，<strong>不代表</strong>下一期机会变大。
       </p>
     </section>
 
     <!-- 术语说明（双栏简洁折叠卡） -->
     <details class="guide-card" open>
       <summary>
-        <span>怎么看这个页面 · 术语说明</span>
+        <span>这个页面怎么看（大白话版）</span>
         <span style="font-size:0.76rem;color:var(--muted);">折叠 / 展开</span>
       </summary>
       <div class="glossary-grid">
-        <div class="glossary-item"><strong>当前遗漏：</strong>已经连续多少期特码没落在这一组里。</div>
-        <div class="glossary-item"><strong>回望罕见概率：</strong><code>(1 - k/49)^当前遗漏</code>，衡量这段空窗已发生的罕见程度；&lt;1% 不代表该开了。</div>
-        <div class="glossary-item"><strong>每期命中率：</strong>下一期仍然恒为 <code>k/49</code>，不会因为空窗变长而变高。</div>
-        <div class="glossary-item"><strong>过热异常：</strong>近 N 期命中次数显著高于期望 <code>N×k/49</code>（二项上尾 p&lt;1%），只描述近期偏热，不预测下期延续。详情页同时以 30/50/100/200 四个窗口对照，避免只挑单个窗口看热度。</div>
-        <div class="glossary-item"><strong>空窗分布图：</strong>详情页把历史已完成空窗分桶，与理论几何分布（按每期命中率 k/49）对比；当前未结束空窗以红虚线标出，不计入历史柱。分布再长也不改变下一期概率。</div>
-        <div class="glossary-item"><strong>多重比较提醒：</strong>搜索组合越多，越容易偶然撞见 &lt;1% 的罕见空窗或过热，请理性看待；详情页给出的 Bonferroni 校正 p 值仅作量级参考。</div>
-        <div class="glossary-item"><strong>收藏与分享：</strong>点表格 ☆ 收藏关注的组合（保存在本机浏览器）；筛选条件会自动写入网址，点「复制当前视图链接」即可分享同一筛选结果，刷新页面也不会丢失。</div>
+        <div class="glossary-item"><strong>已经等了多少期：</strong>连续多少期没轮到这个组合了。比如上次出现在 100 期前，现在就是"已经等了 100 期"。</div>
+        <div class="glossary-item"><strong>等这么久有多罕见：</strong>算一下"一直没出"这件事本身有多不常见，数字越小越罕见。它说的是过去这段时间，<strong>不代表下一期快了</strong>。</div>
+        <div class="glossary-item"><strong>下一期轮到的机会：</strong>不管等了多久，每期都一样，都是 <code>号码个数/49</code>。就像每次重新摸球，前面等多久都不影响这一次。</div>
+        <div class="glossary-item"><strong>最近特别热：</strong>最近一段时间里，它出现的次数比平时大概的次数多很多（"平时大概"就是按平均水平：期数 × 号码个数/49）。热只是最近热，不代表下一期还会热。详情页会把近 30、50、100、200 期四个时间段摆在一起看，避免只挑一个时间段。</div>
+        <div class="glossary-item"><strong>空窗分布图：</strong>详情页会把以前每段"等了多久才又出"画成柱子，旁边是按平均水平本来该有的样子（黄柱）。红虚线是现在这段还没等完的，不算进历史柱子。</div>
+        <div class="glossary-item"><strong>组合越多，越容易碰巧找到"看起来罕见"的：</strong>因为一次看了几百个组合，总有几个碰巧特别冷或特别热，这很正常，别把它当规律。详情页的"校正后有多反常"就是把"一共看了几个组合"也算进去之后重新评估，数字越小越反常。</div>
+        <div class="glossary-item"><strong>收藏与分享：</strong>点表格里的 ☆ 把在意的组合收起来（存在这台设备的浏览器里）。你调的筛选会自动写进网址，点工具栏的"复制链接"，发给朋友看的就是你现在看到的画面。</div>
       </div>
       <div class="guide-example" id="guide-example">
-        <strong>举个例子（尾数9，5码）：</strong>已 <strong>76</strong> 期没出，回望概率约 <strong>0.028%</strong>（约 1 in 3,571），看起来很罕见；但下一期命中率依然只是 <strong>5/49 ≈ 10.2%</strong>。
+        打开页面后，这里会用当前真实数据举一个例子，帮你理解"等很久 ≠ 下一期机会变大"。
       </div>
     </details>
 
@@ -141,10 +141,10 @@
         <div class="preset-row" id="preset-views" role="group" aria-label="快捷视图预设">
           <span class="preset-label">快捷视图</span>
           <button type="button" class="preset-btn active" data-preset="all">全部组合</button>
-          <button type="button" class="preset-btn" data-preset="atomic-rare">预定义冷异常</button>
+          <button type="button" class="preset-btn" data-preset="atomic-rare">老早就分好·很久没出的</button>
           <button type="button" class="preset-btn" data-preset="hot">🔥 过热榜</button>
           <button type="button" class="preset-btn" data-preset="omission">⏳ 长遗漏榜</button>
-          <button type="button" class="preset-btn" data-preset="cross">交叉组合（并集/交集）</button>
+          <button type="button" class="preset-btn" data-preset="cross">两个组合拼起来的</button>
           <button type="button" class="preset-btn" data-preset="favorites">★ 我的收藏（<span id="fav-count">0</span>）</button>
         </div>
         <div class="seg-group" id="type-seg" role="group" aria-label="组合类型快捷多选（点击切换）">
@@ -158,12 +158,12 @@
           <button type="button" class="seg-btn active" data-type="size">大小</button>
           <button type="button" class="seg-btn active" data-type="union">并集</button>
           <button type="button" class="seg-btn active" data-type="intersection">交集</button>
-          <button type="button" class="seg-btn active" data-type="dynamic">动态TopN</button>
+          <button type="button" class="seg-btn active" data-type="dynamic">临时现拼的</button>
           <button type="button" class="seg-btn active" data-type="custom">自定义</button>
         </div>
 
         <div class="field field-span-all">
-          <label>组合类型（可多选，勾选即筛选）</label>
+          <label>想看哪几类组合（可以多选，勾上就生效）</label>
           <div class="type-multi" id="type-multi">
             <label class="type-check"><input type="checkbox" value="single" checked /> 单号</label>
             <label class="type-check"><input type="checkbox" value="head" checked /> 字头</label>
@@ -174,7 +174,7 @@
             <label class="type-check"><input type="checkbox" value="size" checked /> 大小</label>
             <label class="type-check"><input type="checkbox" value="union" checked /> 并集</label>
             <label class="type-check"><input type="checkbox" value="intersection" checked /> 交集</label>
-            <label class="type-check"><input type="checkbox" value="dynamic" checked /> 动态TopN</label>
+            <label class="type-check"><input type="checkbox" value="dynamic" checked /> 临时现拼的</label>
             <label class="type-check"><input type="checkbox" value="custom" checked /> 自定义</label>
           </div>
           <div class="type-multi-actions">
@@ -186,27 +186,27 @@
 
         <div class="controls-grid three-col">
           <div class="field">
-            <label for="filter-rare">达标阈值（冷 / 热）</label>
+            <label for="filter-rare">只看哪种情况</label>
             <select id="filter-rare">
               <option value="all">全部</option>
-              <option value="rare">仅看冷罕见 &lt;1%</option>
-              <option value="hot">仅看过热异常 p&lt;1%</option>
-              <option value="warm">仅看偏热 p&lt;5%</option>
-              <option value="not-rare">仅看未达标（非冷罕见）</option>
+              <option value="rare">只看"很久没出的"</option>
+              <option value="hot">只看"最近特别热的"</option>
+              <option value="warm">只看"最近有点热的"</option>
+              <option value="not-rare">其他的（不包括"很久没出的"）</option>
             </select>
           </div>
           <div class="field">
             <label for="sort-by">排序方式</label>
             <select id="sort-by">
-              <option value="rareProb">回望罕见概率 ↑</option>
-              <option value="omission">当前遗漏期数 ↓</option>
-              <option value="hotP">近期热度（p值 ↑ 最热在前）</option>
-              <option value="hotRatio">热度倍率 ↓</option>
-              <option value="k">码数 k ↑</option>
+              <option value="rareProb">越罕见越靠前</option>
+              <option value="omission">等最久的靠前</option>
+              <option value="hotP">最近最热的靠前</option>
+              <option value="hotRatio">比平时多得最多的靠前</option>
+              <option value="k">号码少的靠前</option>
             </select>
           </div>
           <div class="field">
-            <label for="hot-window">过热窗口（近 N 期）</label>
+            <label for="hot-window">看最近多少期算"热"</label>
             <select id="hot-window">
               <option value="30">近 30 期</option>
               <option value="50">近 50 期</option>
@@ -218,42 +218,42 @@
 
         <div class="controls-grid three-col" style="margin-top: 10px;">
           <div class="field">
-            <label for="search-text">搜索（名称 / 号码，快捷键 /）</label>
+            <label for="search-text">搜索（名字或号码，按 / 快速定位）</label>
             <input type="text" id="search-text" placeholder="如：尾数9、鼠、29" />
           </div>
           <div class="field">
-            <label for="filter-k-min">码数 k 范围（最小 / 最大）</label>
+            <label for="filter-k-min">号码个数范围（最少 / 最多）</label>
             <div class="inline-row">
               <input type="number" id="filter-k-min" min="1" max="49" placeholder="最小" />
               <input type="number" id="filter-k-max" min="1" max="49" placeholder="最大" />
             </div>
           </div>
           <div class="field">
-            <label for="dynamic-n">动态最久未出 Top N (3–15)</label>
+            <label for="dynamic-n">临时现拼：挑最久没出的几个号码（3–15 个）</label>
             <input type="number" id="dynamic-n" min="3" max="15" value="7" />
           </div>
         </div>
 
         <div class="field" style="margin-top: 10px;">
-          <label for="custom-input">自定义组合（1–49，空格或逗号分隔，自动去重）</label>
+          <label for="custom-input">自己拼一组号码（填 1–49，用空格或逗号分开，重复的会自动去掉）</label>
           <div class="inline-row">
             <input type="text" id="custom-input" placeholder="示例：09 19 29 39 49" />
-            <button type="button" class="btn btn-primary" id="btn-add-custom">加入筛选</button>
+            <button type="button" class="btn btn-primary" id="btn-add-custom">加入列表</button>
           </div>
         </div>
 
         <div class="field" style="margin-top: 10px;">
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;color:var(--text);">
             <input type="checkbox" id="toggle-extended-search" />
-            <span>扩展搜索（波色 / 大小 / 单双参与两两并集与交集）</span>
+            <span>扩展搜索：让波色、大小、单双也参与拼组合（组合会多很多）</span>
           </label>
         </div>
 
         <div class="view-actions">
-          <button type="button" class="btn btn-sm" id="btn-copy-link">🔗 复制当前视图链接</button>
-          <button type="button" class="btn btn-sm" id="btn-export-csv">⬇ 导出当前列表 CSV</button>
-          <button type="button" class="btn btn-sm" id="btn-reset-filters">↺ 重置筛选</button>
-          <span class="view-actions-hint">筛选自动存进链接，刷新不丢失 · 按 <kbd>/</kbd> 快速搜索</span>
+          <button type="button" class="btn btn-sm" id="btn-copy-link">🔗 复制链接（发给别人看同一画面）</button>
+          <button type="button" class="btn btn-sm" id="btn-export-csv">⬇ 把现在这列表导出成表格</button>
+          <button type="button" class="btn btn-sm" id="btn-reset-filters">↺ 恢复默认（清空筛选）</button>
+          <span class="view-actions-hint">你调的筛选会自动存进网址，关掉重开也不会丢 · 按 <kbd>/</kbd> 快速搜索</span>
         </div>
       </div>
 
@@ -272,14 +272,14 @@
             <thead>
               <tr>
                 <th>组合</th>
-                <th>观察意义</th>
-                <th class="num">码数</th>
-                <th class="num sortable-th" data-sort="omission" tabindex="0" title="点击按当前遗漏排序">当前遗漏<span class="sort-ind"></span></th>
-                <th class="num sortable-th" data-sort="rareProb" tabindex="0" title="点击按回望罕见概率排序">回望罕见概率<span class="sort-ind"></span></th>
-                <th class="num">每期命中率</th>
-                <th>状态</th>
-                <th class="num sortable-th" data-sort="hotP" tabindex="0" title="点击按近期热度（p值越小越热）排序">近期热度<span class="sort-ind"></span></th>
-                <th>上次命中</th>
+                <th>要不要多留意</th>
+                <th class="num">号码个数</th>
+                <th class="num sortable-th" data-sort="omission" tabindex="0" title="点击按'已经等了多少期'排序">已经等了多少期<span class="sort-ind"></span></th>
+                <th class="num sortable-th" data-sort="rareProb" tabindex="0" title="点击按'有多罕见'排序（越小越靠前）">等这么久有多罕见<span class="sort-ind"></span></th>
+                <th class="num">下一期轮到的机会</th>
+                <th>提示</th>
+                <th class="num sortable-th" data-sort="hotP" tabindex="0" title="点击按'最近热不热'排序（越热越靠前）">最近热不热<span class="sort-ind"></span></th>
+                <th>上次在哪期出的</th>
               </tr>
             </thead>
             <tbody id="result-tbody">
@@ -296,12 +296,12 @@
     <!-- 第二阶段：刚好前 L 期平码 -->
     <section id="panel-lag" class="hidden">
       <div class="card">
-        <h2>刚好前 L 期平码命中统计</h2>
+        <h2>隔几期回看：特码是不是那期平码里的号</h2>
         <p style="margin:0 0 10px;font-size:0.86rem;color:var(--muted);">
-          口径：对每个目标期 t，若第 t 期<strong>特码</strong>恰好落在第 <strong>t - L</strong> 期的 6 个平码号码中，算 1 次命中（不是“前 L 期窗口内”）。
+          看法是这样：第 t 期的<strong>特码</strong>如果恰好是 t−L 那一期 6 个平码号码中的一个，就记一次"中了"。只看刚好隔着的那一期，不看中间其他期。
         </p>
         <div class="field">
-          <label for="lag-input">间隔期数 L（1–5）</label>
+          <label for="lag-input">隔几期看（1–5）</label>
           <div class="inline-row">
             <input type="number" id="lag-input" min="1" max="5" value="1" />
             <button type="button" class="btn btn-primary" id="btn-calc-lag">计算</button>

@@ -482,8 +482,8 @@ test('buildResultsCsv: header, escaping, hot fields and Bonferroni column', () =
     obs: { level: 'selection-effect' }
   }], 434);
   const lines = csv.split('\r\n');
-  assert.ok(lines[0].startsWith('组合,类型,号码,码数k,当前遗漏'));
-  assert.ok(lines[0].includes('校正后p值(Bonferroni)'));
+  assert.ok(lines[0].startsWith('组名,类型,号码,有几个号码,已等了多少期没出'));
+  assert.ok(lines[0].includes('算进总数后有多反常'));
   assert.equal(lines.length, 3); // header + row + trailing empty after final CRLF
   assert.ok(lines[1].includes('"a,b""c"')); // comma + quote escaping
   assert.ok(lines[1].includes('09 19'));
@@ -515,9 +515,9 @@ test('buildResultsCsv includes multi-window hot summary columns', () => {
     obs: { level: 'descriptive-only' }
   }], 434);
   const lines = csv.split('\r\n');
-  assert.ok(lines[0].includes('四窗口最热期数'));
-  assert.ok(lines[0].includes('四窗口过热次数'));
-  // Hottest window is 200 (p=0.001): cells ,200,0.001000,1,1, follow the Bonferroni cell
+  assert.ok(lines[0].includes('四个窗口里最热的是哪段'));
+  assert.ok(lines[0].includes('四段里特别热的段数'));
+  // Hottest window is 200 (p=0.001): cells ,200,0.001000,1,1, follow the corrected-p cell
   assert.ok(lines[1].includes(',200,0.001000,1,1,'), lines[1]);
 });
 
