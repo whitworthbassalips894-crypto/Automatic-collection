@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2027-01-01T20:58:40.961Z",
+  "updatedAt": "2027-01-02T19:02:06.318Z",
   "source": "https://2026kj.zkclhb.com:2025/am.html",
-  "totalCount": 1827,
-  "latestId": "2027-001",
-  "latestDate": "2027-01-01",
+  "totalCount": 1828,
+  "latestId": "2027-002",
+  "latestDate": "2027-01-02",
   "years": [
     2027,
     2026,
@@ -13,6 +13,40 @@
     2022
   ],
   "draws": [
+    {
+      "id": "2027-002",
+      "year": 2027,
+      "period": "002",
+      "periodNum": 2,
+      "date": "2027-01-02",
+      "numbers": [
+        8,
+        47,
+        41,
+        14,
+        38,
+        6
+      ],
+      "special": 19,
+      "colors": [
+        "red",
+        "blue",
+        "blue",
+        "blue",
+        "green",
+        "green",
+        "red"
+      ],
+      "zodiacs": [
+        "猪",
+        "猴",
+        "虎",
+        "蛇",
+        "蛇",
+        "牛",
+        "鼠"
+      ]
+    },
     {
       "id": "2027-001",
       "year": 2027,
