@@ -63,10 +63,10 @@
 
   const TYPE_LABELS = {
     single: '单号', head: '字头', tail: '尾数', zodiac: '生肖', color: '波色',
-    parity: '单双', size: '大小', union: '并集', intersection: '交集', dynamic: '动态TopN', custom: '自定义'
+    parity: '单双', size: '大小', union: '并集', intersection: '交集', dynamic: '临时现拼的', custom: '自定义'
   };
   const ANOMALY_LABELS = {
-    rare: '仅看冷罕见 <1%', hot: '仅看过热异常 p<1%', warm: '仅看偏热 p<5%', 'not-rare': '仅看未达标（非冷罕见）'
+    rare: '只看"很久没出的"', hot: '只看"最近特别热的"', warm: '只看"最近有点热的"', 'not-rare': '其他的（不包括"很久没出的"）'
   };
   const FAVORITES_KEY = 'long-omission-favorites-v1';
 
@@ -276,8 +276,8 @@
     if ((kMin !== null && kMin !== undefined) || (kMax !== null && kMax !== undefined)) {
       chips.push({ key: 'k', label: `码数 k：${kMin === null || kMin === undefined ? '不限' : kMin} – ${kMax === null || kMax === undefined ? '不限' : kMax}` });
     }
-    if (state.hotWindow !== 100) chips.push({ key: 'hotWindow', label: `热度窗口：近 ${state.hotWindow} 期` });
-    if (state.extendedSearch) chips.push({ key: 'extended', label: '扩展搜索：开（波色/大小/单双参与并集交集）' });
+    if (state.hotWindow !== 100) chips.push({ key: 'hotWindow', label: `看最近多少期：近 ${state.hotWindow} 期` });
+    if (state.extendedSearch) chips.push({ key: 'extended', label: '扩展搜索：开着（波色/大小/单双也会拼进来）' });
 
     if (!chips.length) {
       box.innerHTML = '';
@@ -373,10 +373,10 @@
     const hot = item && item.hot;
     if (!hot) return '';
     if (item.type === 'dynamic') {
-      return '<span class="badge badge-obs-selection">热度仅观察</span>';
+      return '<span class="badge badge-obs-selection">临时拼的，热度仅供看看</span>';
     }
-    if (hot.isHot) return '<span class="badge badge-hot">过热异常</span>';
-    if (hot.isWarm) return '<span class="badge badge-warm">偏热</span>';
+    if (hot.isHot) return '<span class="badge badge-hot">最近特别热</span>';
+    if (hot.isWarm) return '<span class="badge badge-warm">有点热</span>';
     return '';
   }
 
@@ -385,7 +385,7 @@
     if (!m || !m.length || item.type === 'dynamic') return '';
     if (!m.some(h => h.isHot || h.isWarm)) return '';
     const parts = m.map(h => `${h.window}期 ${fmtNum(h.ratio, 1)}×${h.isHot ? '🔥' : ''}`).join(' · ');
-    return `<span class="sub-human hot-mini" title="多窗口热度倍率（30/50/100/200期）">${parts}</span>`;
+    return `<span class="sub-human hot-mini" title="四个时间窗口的热度（近 30/50/100/200 期）">${parts}</span>`;
   }
 
   function renderHotCell(item) {
@@ -396,7 +396,7 @@
     const pText = `p=${fmtPValue(hot.pValue)}`;
     const mini = renderHotMatrixMini(item);
     if (item.type === 'dynamic') {
-      return `<span class="sub-human">${detail}<br/>仅观察名单</span>`;
+      return `<span class="sub-human">${detail}<br/>临时拼的，仅供看看</span>`;
     }
     if (hot.isHot || hot.isWarm) {
       return `${badge}<span class="sub-human">${detail} · ${pText}</span>${mini}`;
@@ -512,7 +512,7 @@
       .slice()
       .sort((a, b) => a.rareProb - b.rareProb)[0];
     if (!example) return;
-    box.innerHTML = `<strong>举个例子（${escapeHtml(example.name)}，${example.k}码）：</strong>已 <strong>${example.currentOmission}</strong> 期没出，回望概率约 <strong>${fmtPct(example.rareProb, 3)}</strong>（${fmtOneInX(example.oneInX)}）；但下一期命中率依然只是 <strong>${example.k}/49 ≈ ${fmtPct(example.hitProb, 1)}</strong>，不会因为空窗变长而升高。`;
+    box.innerHTML = `<strong>举个例子：</strong>${escapeHtml(example.name)}（${example.k} 个号码）已经 <strong>${example.currentOmission}</strong> 期没出了。按平均水平，它大概每 ${fmtNum(49 / example.k, 0)} 期出一次，所以等这么久确实少见；但下一期轮到它的机会还是 <strong>${example.k}/49</strong>，不会因为等得久就变大。`;
   }
 
   function renderKpis() {
@@ -529,14 +529,14 @@
     state.heroItem = top;
 
     el('kpi-rare-count').textContent = `${atomicRare.length} 个`;
-    el('kpi-total-searched').textContent = `A类原子组达标（全部搜索 ${totalSearched} 组）`;
+    el('kpi-total-searched').textContent = `老早就分好的组里达到"很罕见"的（全部一共看了 ${totalSearched} 个组合）`;
     el('kpi-atomic-rare').textContent = `${atomicMeaningful.length} 个`;
     const hotCountEl = el('kpi-hot-count');
     if (hotCountEl) hotCountEl.textContent = `${hotItems.length} 个`;
     const hotSubEl = el('kpi-hot-sub');
-    if (hotSubEl) hotSubEl.textContent = `偏热（p<5%）${warmItems.length} 个 · 近${state.hotWindow}期窗口`;
+    if (hotSubEl) hotSubEl.textContent = `还有 ${warmItems.length} 个"有点热" · 现在看近 ${state.hotWindow} 期`;
     const hotLabelEl = el('kpi-hot-label');
-    if (hotLabelEl) hotLabelEl.innerHTML = `<span class="status-dot orange"></span>过热异常（近${state.hotWindow}期 p<1%）`;
+    if (hotLabelEl) hotLabelEl.innerHTML = `<span class="status-dot orange"></span>最近特别热的（近 ${state.hotWindow} 期）`;
 
     const heroCard = el('hero-card');
     if (top) {
@@ -548,12 +548,12 @@
       el('hero-prob').textContent = fmtPct(top.rareProb, top.rareProb < 0.001 ? 3 : 2);
       el('hero-hitprob').textContent = `${fmtPct(top.hitProb, 1)} (${top.k}/49)`;
       el('hero-threshold').textContent = `${top.thresholdOmission} 期`;
-      el('hero-footnote').innerHTML = `<strong>${escapeHtml(top.name)}</strong> 已连续 <strong>${top.currentOmission}</strong> 期未出（${fmtOneInX(top.oneInX)}），上次命中 ${top.lastHit ? `<strong>${escapeHtml(top.lastHit.issue)}</strong> 特码 ${Core.pad2(top.lastHit.special)}` : '范围内未命中'}；但下一期命中概率依然只是 <strong>${top.k}/49（${fmtPct(top.hitProb, 1)}）</strong>。`;
+      el('hero-footnote').innerHTML = `<strong>${escapeHtml(top.name)}</strong> 已经连续 <strong>${top.currentOmission}</strong> 期没出（${fmtOneInX(top.oneInX)} 才遇上一次这么久），上次出现在 ${top.lastHit ? `<strong>${escapeHtml(top.lastHit.issue)}</strong>（特码 ${Core.pad2(top.lastHit.special)}）` : '记录里还没出现过'}；但下一期轮到的机会还是 <strong>${top.k}/49（${fmtPct(top.hitProb, 1)}）</strong>，不会因为等得久就变大。`;
 
       el('kpi-top-omit').textContent = `${top.currentOmission} 期`;
-      el('kpi-top-last').textContent = top.lastHit ? `上次 ${top.lastHit.issue}（${Core.pad2(top.lastHit.special)}）` : '范围内未命中';
-      el('kpi-top-remain').textContent = top.isRare99 ? '已达标' : `${top.remainingToThreshold} 期`;
-      el('kpi-top-next').textContent = `下期命中率仍是 ${top.k}/49（${fmtPct(top.hitProb, 1)}）`;
+      el('kpi-top-last').textContent = top.lastHit ? `上次 ${top.lastHit.issue}（${Core.pad2(top.lastHit.special)}）` : '记录里还没出现过';
+      el('kpi-top-remain').textContent = top.isRare99 ? '已经很罕见了' : `${top.remainingToThreshold} 期`;
+      el('kpi-top-next').textContent = `下一期机会还是 ${top.k}/49（${fmtPct(top.hitProb, 1)}），不会变大`;
     } else {
       heroCard.classList.remove('is-rare');
       el('hero-badge-slot').innerHTML = '';
@@ -628,27 +628,27 @@
   }
 
   function renderObsBadge(obs) {
-    if (!obs) return '<span class="badge badge-obs-descriptive">仅供参考</span>';
+    if (!obs) return '<span class="badge badge-obs-descriptive">仅供看看</span>';
     if (obs.level === 'meaningful') {
-      return '<span class="badge badge-obs-meaningful">值得观察</span>';
+      return '<span class="badge badge-obs-meaningful">值得多留意</span>';
     }
     if (obs.level === 'selection-effect') {
-      return '<span class="badge badge-obs-selection">选择效应</span>';
+      return '<span class="badge badge-obs-selection">只是筛出来的</span>';
     }
-    return '<span class="badge badge-obs-descriptive">仅供参考</span>';
+    return '<span class="badge badge-obs-descriptive">仅供看看</span>';
   }
 
   function renderStatusBadge(item) {
     if (item.type === 'dynamic') {
-      return '<span class="badge badge-obs-selection">仅观察名单</span>';
+      return '<span class="badge badge-obs-selection">临时现拼的，仅供看看</span>';
     }
     if (item.isRare99) {
-      return '<span class="badge badge-rare">回望罕见 &lt;1%</span>';
+      return '<span class="badge badge-rare">很久没出了</span>';
     }
     if (item.rareProb < 0.05) {
-      return `<span class="badge badge-near">差 ${item.remainingToThreshold} 期</span>`;
+      return `<span class="badge badge-near">离"很罕见"还差 ${item.remainingToThreshold} 期</span>`;
     }
-    return `<span class="badge badge-normal">差 ${item.remainingToThreshold} 期</span>`;
+    return `<span class="badge badge-normal">离"很罕见"还差 ${item.remainingToThreshold} 期</span>`;
   }
 
   function renderResults() {
@@ -682,8 +682,8 @@
     }
 
     el('summary-strip').innerHTML = `
-      <span>共搜索 <strong>${totalSearched}</strong> 个组合，<span class="count-rare">${totalRare}</span> 个冷罕见 &lt;1%、<strong style="color:#ea580c;">${totalHot}</strong> 个过热异常 p&lt;1%（均不含动态观察名单；当前显示 <strong>${filtered.length}</strong> 条）</span>
-      <span style="color:var(--muted);font-size:0.78rem;">点击任意行查看波色球与分类原因 · 按 <kbd>/</kbd> 快速搜索</span>
+      <span>一共看了 <strong>${totalSearched}</strong> 个组合，其中 <span class="count-rare">${totalRare}</span> 个"很久没出"、<strong style="color:#ea580c;">${totalHot}</strong> 个"最近特别热"（临时现拼的不算在内；现在显示 <strong>${filtered.length}</strong> 条）</span>
+      <span style="color:var(--muted);font-size:0.78rem;">点任意一行看号码和详细说明 · 按 <kbd>/</kbd> 快速搜索</span>
     `;
 
     const qNow = el('search-text').value.trim();
@@ -710,7 +710,7 @@
     if (selectedTypes.has('union') || selectedTypes.has('intersection')) {
       const pairCount = state.allResults.filter(x => x.type === 'union' || x.type === 'intersection').length;
       const expected = (pairCount / 100).toFixed(1);
-      mcBanner.innerHTML = `<strong>多重比较提醒：</strong>两两并集/交集共搜索 <strong>${pairCount}</strong> 个组合，按回望罕见概率 &lt;1% 门槛纯随机期望约 <strong>${expected}</strong> 个达标，筛出的只是搜索结果，无统计信号意义。冷过热同理：并集/交集的过热命中也不能当信号。`;
+      mcBanner.innerHTML = `<strong>先提醒一句：</strong>两个组合拼起来的拼法一共有 <strong>${pairCount}</strong> 个。拼得越多，越容易碰巧筛到看起来特别冷的——就算纯靠运气，大概也会有 <strong>${expected}</strong> 个达到"很久没出"的程度。所以筛出来的只能看看，别当信号；拼法里的"特别热"也一样。`;
       mcBanner.classList.remove('hidden');
     } else {
       mcBanner.classList.add('hidden');
@@ -726,9 +726,9 @@
           .slice()
           .sort((a, b) => a.hot.pValue - b.hot.pValue)[0];
         const topText = hottest
-          ? `当前最热：<strong>${escapeHtml(hottest.name)}</strong>（近 ${state.hotWindow} 期命中 ${hottest.hot.hits} 次，期望约 ${fmtNum(hottest.hot.expected, 1)} 次，倍率 ${fmtNum(hottest.hot.ratio, 2)}×，p=${fmtPValue(hottest.hot.pValue)}）`
+          ? `最热的一个是 <strong>${escapeHtml(hottest.name)}</strong>：近 ${state.hotWindow} 期出了 ${hottest.hot.hits} 次，平时大概只会出 ${fmtNum(hottest.hot.expected, 1)} 次。`
           : '';
-        hotBanner.innerHTML = `<strong>🔥 过热异常提醒：</strong>近 <strong>${state.hotWindow}</strong> 期窗口内共 <strong>${totalHot}</strong> 个组合过热（p&lt;1%）、<strong>${totalWarm}</strong> 个偏热（p&lt;5%）。${topText} 过热只描述近期命中次数高于期望 <code>窗口×k/49</code>，不改变每期命中率 <code>k/49</code>，也不预测热势延续或转冷。本次共搜索 ${totalSearched} 个组合（组合间重叠、并非相互独立，仅作量级对照）：纯随机期望约 ${fmtNum(totalSearched * 0.01, 1)} 个达到 p&lt;1%、约 ${fmtNum(totalSearched * 0.05, 1)} 个达到 p&lt;5%；按 Bonferroni 校正，单项 p 需小于约 ${(0.05 / Math.max(1, totalSearched)).toExponential(1)} 才在 5% 家族水平显著。`;
+        hotBanner.innerHTML = `<strong>🔥 最近特别热提醒：</strong>近 <strong>${state.hotWindow}</strong> 期里，有 <strong>${totalHot}</strong> 个组合最近特别热、<strong>${totalWarm}</strong> 个有点热。${topText}这里的"热"只是说最近出得多，不代表下一期还会热，也不会因为热了就更难出——下一期机会始终是"号码个数/49"。另外，这次一共看了 ${totalSearched} 个组合，就算纯靠运气，也大概会有 ${fmtNum(totalSearched * 0.01, 1)} 个看起来特别热（这些组合彼此有重叠，只能大概对照一下），所以别只盯着榜首。`;
         hotBanner.classList.remove('hidden');
       } else {
         hotBanner.classList.add('hidden');
@@ -742,8 +742,8 @@
       let emptyHint = '当前筛选条件下没有匹配的组合。';
       if (selectedTypes.size === 0) emptyHint = '尚未勾选任何组合类型，请在上方勾选至少一种类型。';
       else if (state.favoritesOnly && state.favorites.length === 0) emptyHint = '还没有收藏。点表格组合名前的 ☆ 即可加入收藏，再从「我的收藏」集中查看。';
-      else if (rareFilterVal === 'hot' || rareFilterVal === 'warm') emptyHint = `当前窗口（近 ${state.hotWindow} 期）没有符合的组合。过热在短窗口下尤其少见，可试试切换到近 200 期，或把排序改成「近期热度」看最热的几个。`;
-      else if (rareFilterVal === 'rare') emptyHint = '当前没有组合达到回望罕见概率 <1%。可放宽阈值，或查看「预定义冷异常」预设（含已结束的罕见空窗标记）。';
+      else if (rareFilterVal === 'hot' || rareFilterVal === 'warm') emptyHint = `最近 ${state.hotWindow} 期里还没有"特别热"的。可以把上面"看最近多少期"换成近 200 期，或者把排序换成"最近最热的靠前"，看看最热的几个。`;
+      else if (rareFilterVal === 'rare') emptyHint = '现在没有组合达到"很久没出"的程度。可以放宽条件，或者点上面「老早就分好·很久没出的」预设（里面包括以前出现过特别长的空窗、最近已经出过了的组）。';
       tbody.innerHTML = `<tr><td colspan="9" class="empty-state">${emptyHint}</td></tr>`;
       if (loadMoreRow) loadMoreRow.classList.add('hidden');
       return;
@@ -769,20 +769,20 @@
         : 0;
       const lastHitText = item.lastHit
         ? `<strong>${escapeHtml(item.lastHit.issue)}</strong><span class="sub-human">${escapeHtml(item.lastHit.date || '')} · 特码 ${Core.pad2(item.lastHit.special)}</span>`
-        : '<span style="color:var(--muted);">范围内未命中</span>';
+        : '<span style="color:var(--muted);">记录里还没出现过</span>';
       const probCell = isDyn
-        ? `<span class="sub-human" style="font-size:0.76rem;">动态观察名单<br/>无统计信号</span>`
+        ? `<span class="sub-human" style="font-size:0.76rem;">临时现拼的<br/>只能看看，没有规律</span>`
         : `<strong>${fmtPct(item.rareProb, item.rareProb < 0.001 ? 3 : 2)}</strong><span class="sub-human">${fmtOneInX(item.oneInX)}</span>`;
       const rowRareClass = (!isDyn && item.isRare99) ? 'is-rare' : '';
       const rowHotClass = (!isDyn && item.hot && item.hot.isHot) ? 'is-hot' : '';
       const rowClass = [rowRareClass, rowHotClass].filter(Boolean).join(' ');
       const rowMeta = isDyn && ds && ds.count > 0
-        ? `动态序列 · 当前约第${ds.percentile}百分位 · 中位${fmtNum(ds.median, 0)}期 · 范围${ds.min}–${ds.max}期`
-        : `理论均值 ${fmtNum(item.theoreticalMean)} 期 · 历史最长 ${item.gapStats.max ?? '-'} 期`;
+        ? `临时拼的 · 在历史拼法里大约排第 ${ds.percentile} 百分位（越靠后等得越久）· 通常等 ${fmtNum(ds.median, 0)} 期左右`
+        : `平均大概每 ${fmtNum(item.theoreticalMean, 0)} 期出一次 · 历史上最久等过 ${item.gapStats.max ?? '-'} 期`;
       const omitInner = isDyn
         ? `<strong>${item.currentOmission}</strong> 期`
         : `<strong>${item.currentOmission}</strong> 期
-            <div class="progress-track" title="达标阈值 ${item.thresholdOmission} 期">
+            <div class="progress-track" title="等满 ${item.thresholdOmission} 期就算很罕见">
               <div class="progress-fill ${rowRareClass}" style="width:${pctBar}%"></div>
             </div>`;
 
@@ -872,8 +872,8 @@
       const adj = Core.bonferroniAdjustedP(h.pValue, state.allResults.length);
       let badge;
       if (isDyn) badge = '<span style="color:var(--muted);">仅观察</span>';
-      else if (h.isHot) badge = '<span class="badge badge-hot">过热异常</span>';
-      else if (h.isWarm) badge = '<span class="badge badge-warm">偏热</span>';
+      else if (h.isHot) badge = '<span class="badge badge-hot">最近特别热</span>';
+      else if (h.isWarm) badge = '<span class="badge badge-warm">有点热</span>';
       else badge = '<span style="color:var(--muted);">—</span>';
       return `<tr class="${isCurrent ? 'matrix-current' : ''}">` +
         `<td>近 ${h.window} 期${isCurrent ? '（当前）' : ''}</td>` +
@@ -881,18 +881,18 @@
         `<td class="num">${fmtNum(h.ratio, 2)}×</td><td class="num">${fmtPValue(h.pValue)}</td>` +
         `<td class="num">${fmtPValue(adj)}</td><td>${badge}</td></tr>`;
     }).join('');
-    return `<div class="hot-matrix-wrap"><h5>多窗口热度矩阵（30 / 50 / 100 / 200 期同时看）</h5>` +
+    return `<div class="hot-matrix-wrap"><h5>四个时间窗口一起看（近 30 / 50 / 100 / 200 期）</h5>` +
       `<div class="table-scroll matrix-scroll"><table class="data-table matrix-table"><thead><tr>` +
-      `<th>窗口</th><th class="num">实际命中</th><th class="num">期望命中</th><th class="num">倍率</th><th class="num">p值</th><th class="num">校正后p</th><th>状态</th>` +
+      `<th>时间段</th><th class="num">实际出了</th><th class="num">平时大概出</th><th class="num">比平时多几倍</th><th class="num">有多反常</th><th class="num">校正后有多反常</th><th>提示</th>` +
       `</tr></thead><tbody>${rows}</tbody></table></div>` +
-      `<p class="hot-matrix-cap">四个窗口同时对照：只在单一窗口达标、其他窗口平平，往往是挑窗口挑出来的巧合；多个窗口一致偏高才值得多看一眼，但仍不预测下期延续。</p></div>`;
+      `<p class="hot-matrix-cap">四个时间段摆在一起看：只在一段里特别多、其他段很平常，往往是刚好挑中了"热闹的那一段"；四段都多才值得多看两眼，但下一期还是不预测。</p></div>`;
   }
 
   function renderGapDistributionHtml(item) {
     if (!item || item.type === 'dynamic') return '';
     const dist = Core.buildGapDistribution(item.completedGaps || [], item.k, item.currentOmission);
     if (!dist || dist.totalGaps < 2) {
-      return `<div class="detail-section"><h4>历史空窗分布 vs 理论几何分布</h4><p style="margin:0;font-size:0.84rem;color:var(--muted);">已完成空窗不足 2 段，暂无法绘制分布。</p></div>`;
+      return `<div class="detail-section"><h4>以前等多久才又出（跟平均情况比）</h4><p style="margin:0;font-size:0.84rem;color:var(--muted);">已经结束的空窗还不到 2 段，画不出分布图。</p></div>`;
     }
     const W = 560;
     const H = 196;
@@ -927,15 +927,15 @@
       marker = `<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4 3"></line>` +
         `<text x="${lx.toFixed(1)}" y="${(padT - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dc2626">当前 ${dist.currentOmission} 期</text>`;
     }
-    const svg = `<svg class="gap-dist-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="历史空窗分布与理论几何分布对比">` +
+    const svg = `<svg class="gap-dist-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="以前的空窗分布和平均情况对比">` +
       `<text x="2" y="${padT + 8}" font-size="10" fill="#94a3b8">${maxLabel}</text>` +
       `<text x="18" y="${padT + plotH}" font-size="10" fill="#94a3b8">0</text>` +
       `<line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1"></line>` +
       bars + marker + `</svg>`;
-    return `<div class="detail-section"><h4>历史空窗分布 vs 理论几何分布</h4>${svg}` +
-      `<p class="gap-dist-cap"><span class="legend-swatch legend-actual"></span>实际已完成空窗（${dist.totalGaps} 段）` +
-      `<span class="legend-swatch legend-expected"></span>理论期望（几何分布，按每期命中率 ${fmtPct(dist.hitProb, 1)}）` +
-      `· 横轴为中间空窗期数，红色虚线为当前尚未结束的空窗（${dist.currentOmission} 期，不计入左侧历史柱）。无论历史空窗长什么样，下一期命中率恒为 ${item.k}/49。</p></div>`;
+    return `<div class="detail-section"><h4>以前等多久才又出（跟平均情况比）</h4>${svg}` +
+      `<p class="gap-dist-cap"><span class="legend-swatch legend-actual"></span>实际（以前已经发生的 ${dist.totalGaps} 段空窗）` +
+      `<span class="legend-swatch legend-expected"></span>按平均水平大概该是这样（每期机会 ${fmtPct(dist.hitProb, 1)}）` +
+      `· 横轴是"空了多少期"，红虚线是现在这段还没等完的等待（${dist.currentOmission} 期，没算进左边的柱子）。不管以前等了多久，下一期机会都还是 ${item.k}/49。</p></div>`;
   }
 
   function renderHotTrendHtml(item) {
@@ -971,7 +971,7 @@
       `<text x="${(padL + slot / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">最早</text>` +
       `<text x="${(padL + plotW - slot / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">最近</text>` +
       `</svg>`;
-    return `<div class="hot-trend-wrap">${svg}<p class="hot-trend-cap">近 ${window} 期分 10 桶（每桶 ${size} 期）：柱为实际命中次数，虚线为每桶期望 ${fmtNum(perExpected, 1)} 次，橙色 = 该桶高于期望。看热度是持续偏高，还是只在最近几桶冲高。</p></div>`;
+    return `<div class="hot-trend-wrap">${svg}<p class="hot-trend-cap">把近 ${window} 期分成 10 小段（每段 ${size} 期）：柱子是每段实际出了几次，虚线是平时大概的次数（每段约 ${fmtNum(perExpected, 1)} 次），橙色表示这段比平时多。看看它是每段都多，还是只有最近几段突然多。</p></div>`;
   }
 
   function openModal(item) {
@@ -985,12 +985,12 @@
     const lcg = item.lastCompletedGap;
 
     const lcgHtml = isDyn
-      ? `<p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">动态 Top ${item.topN || item.k} 的号码每期变化，不能用固定组合的历史间隔衡量。${ds && ds.count > 0 ? `历史序列共 <strong>${ds.count}</strong> 个时点：当前 <strong>${ds.current}</strong> 期（约第 <strong>${ds.percentile}</strong> 百分位），中位 <strong>${fmtNum(ds.median, 0)}</strong> 期，均值 <strong>${fmtNum(ds.mean, 1)}</strong> 期，范围 <strong>${ds.min}–${ds.max}</strong> 期。` : ''}</p>`
+      ? `<p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">这是"现挑最久没出的号码"临时拼的，每期拼法都会变，所以不能拿固定组合的等待历史来比。${ds && ds.count > 0 ? `历史上这样拼过 <strong>${ds.count}</strong> 次：现在等了 <strong>${ds.current}</strong> 期（大约排在第 <strong>${ds.percentile}</strong> 百分位，越靠后等得越久），通常等 <strong>${fmtNum(ds.median, 0)}</strong> 期左右，范围 <strong>${ds.min}–${ds.max}</strong> 期。` : ''}</p>`
       : (lcg
         ? `<ul class="timeline">
-            <li class="gap-item"><strong>起始命中</strong> ${escapeHtml(lcg.startIssue)} ${renderBall(lcg.startSpecial, 'sm')}</li>
-            <li class="gap-item">中间空窗 <strong>${lcg.gapLength} 期</strong></li>
-            <li class="gap-item"><strong>结束命中</strong> ${escapeHtml(lcg.endIssue)}（${escapeHtml(lcg.endDate || '')}） ${renderBall(lcg.endSpecial, 'sm')}</li>
+            <li class="gap-item"><strong>上一次出现</strong> ${escapeHtml(lcg.startIssue)} ${renderBall(lcg.startSpecial, 'sm')}</li>
+            <li class="gap-item">空了 <strong>${lcg.gapLength} 期</strong>才又出现</li>
+            <li class="gap-item"><strong>这次又出现</strong> ${escapeHtml(lcg.endIssue)}（${escapeHtml(lcg.endDate || '')}） ${renderBall(lcg.endSpecial, 'sm')}</li>
           </ul>`
         : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">当前数据范围内不足 2 次命中，暂无完整空窗。</p>');
 
@@ -1003,51 +1003,51 @@
             <span style="color:var(--muted);font-size:0.78rem;">${escapeHtml(h.zodiac || '')}</span>
           </li>
         `).join('')}</ul>`
-      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">暂无命中记录</p>';
+      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">还没有出现过</p>';
 
     const metricsHtml = isDyn && ds && ds.count > 0
       ? `<div class="kpi-grid" style="margin-top:12px;margin-bottom:0;">
           <div class="kpi-card">
-            <div class="kpi-label">当前遗漏</div>
+            <div class="kpi-label">已经等了多少期</div>
             <div class="kpi-value">${item.currentOmission}</div>
-            <div class="kpi-sub">动态观察名单（不适用达标阈值）</div>
+            <div class="kpi-sub">临时拼的组合，没有"达标"这回事</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">动态序列分位</div>
+            <div class="kpi-label">在历史里排第几</div>
             <div class="kpi-value" style="font-size:1.02rem;">约第 ${ds.percentile} 百分位</div>
-            <div class="kpi-sub">共 ${ds.count} 个历史时点 · 中位 ${fmtNum(ds.median, 0)} 期</div>
+            <div class="kpi-sub">一共看了 ${ds.count} 次拼法 · 一半的等待比 ${fmtNum(ds.median, 0)} 期短</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">动态序列范围</div>
+            <div class="kpi-label">历史上等待的时间范围</div>
             <div class="kpi-value" style="font-size:1.02rem;">${ds.min}–${ds.max} 期</div>
-            <div class="kpi-sub">中位 ${fmtNum(ds.median, 0)} 期 · 当前 ${ds.current} 期</div>
+            <div class="kpi-sub">通常等 ${fmtNum(ds.median, 0)} 期左右 · 现在等了 ${ds.current} 期</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">下期命中率</div>
+            <div class="kpi-label">下一期机会</div>
             <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
             <div class="kpi-sub">${item.k}/49（不变）</div>
           </div>
         </div>`
       : `<div class="kpi-grid" style="margin-top:12px;margin-bottom:0;">
           <div class="kpi-card">
-            <div class="kpi-label">当前遗漏</div>
+            <div class="kpi-label">已经等了多少期</div>
             <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}">${item.currentOmission}</div>
-            <div class="kpi-sub">阈值 ${item.thresholdOmission} 期</div>
+            <div class="kpi-sub">等满 ${item.thresholdOmission} 期就算很罕见</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">回望罕见概率</div>
+            <div class="kpi-label">等这么久有多罕见</div>
             <div class="kpi-value ${item.isRare99 ? 'rare-num' : ''}" style="font-size:1.05rem;">${fmtPct(item.rareProb, 3)}</div>
             <div class="kpi-sub">${fmtOneInX(item.oneInX)}</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">下期命中率</div>
+            <div class="kpi-label">下一期机会</div>
             <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
             <div class="kpi-sub">${item.k}/49（不变）</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">已完成空窗</div>
+            <div class="kpi-label">以前平均等多久才又出</div>
             <div class="kpi-value" style="font-size:1.05rem;">${fmtNum(gap.mean)}</div>
-            <div class="kpi-sub">中位 ${fmtNum(gap.median)} · 最长 ${gap.max ?? '-'}</div>
+            <div class="kpi-sub">一半的等待比 ${fmtNum(gap.median)} 期短 · 最长等过 ${gap.max ?? '-'}</div>
           </div>
         </div>`;
 
@@ -1055,29 +1055,29 @@
     const hotObs = item.hotObs;
     const hotSectionHtml = hot ? `
       <div class="detail-section">
-        <h4>近期热度（近 ${hot.window} 期） ${renderHotBadge(item)}</h4>
+        <h4>最近热不热（近 ${hot.window} 期） ${renderHotBadge(item)}</h4>
         <p style="margin:0 0 10px;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(hotObs ? hotObs.reason : '')}</p>
         <div class="kpi-grid" style="margin:0;">
           <div class="kpi-card">
-            <div class="kpi-label">实际命中 / 期望</div>
+            <div class="kpi-label">实际出了几次 / 平时大概几次</div>
             <div class="kpi-value" style="font-size:1.05rem;">${hot.hits} / ${fmtNum(hot.expected, 1)}</div>
-            <div class="kpi-sub">窗口 ${hot.window} 期 × ${item.k}/49</div>
+            <div class="kpi-sub">按平均水平，近 ${hot.window} 期大概会出 ${fmtNum(hot.expected, 1)} 次</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">热度倍率</div>
+            <div class="kpi-label">比平时多几倍</div>
             <div class="kpi-value" style="font-size:1.05rem;color:${hot.isHot ? '#ea580c' : 'inherit'};">${fmtNum(hot.ratio, 2)}×</div>
-            <div class="kpi-sub">观察率 ${fmtPct(hot.observedRate, 1)} vs 期望 ${fmtPct(hot.expectedRate, 1)}</div>
+            <div class="kpi-sub">这段时间里它占全部开奖的 ${fmtPct(hot.observedRate, 1)}，平时大概只占 ${fmtPct(hot.expectedRate, 1)}</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">过热 p 值</div>
+            <div class="kpi-label">有多反常（p 值，越小越反常）</div>
             <div class="kpi-value" style="font-size:1.05rem;color:${hot.isHot ? '#ea580c' : 'inherit'};">${fmtPValue(hot.pValue)}</div>
-            <div class="kpi-sub">二项上尾 P(X≥${hot.hits}) · &lt;1% 为过热</div>
-            <div class="kpi-sub">Bonferroni 校正 p≈${fmtPValue(Core.bonferroniAdjustedP(hot.pValue, state.allResults.length))}（×搜索 ${state.allResults.length} 组，仅量级参考）</div>
+            <div class="kpi-sub">纯靠运气也碰上这么多次的可能性约 ${fmtPValue(hot.pValue)}，越小越反常</div>
+            <div class="kpi-sub">注意：一共看了 ${state.allResults.length} 个组合，总有几个碰巧反常。把这个总数算进去后大约是 ${fmtPValue(Core.bonferroniAdjustedP(hot.pValue, state.allResults.length))}，越小越反常</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">下期命中率（不变）</div>
+            <div class="kpi-label">下一期机会（不变）</div>
             <div class="kpi-value" style="font-size:1.05rem;">${fmtPct(item.hitProb, 1)}</div>
-            <div class="kpi-sub">${item.k}/49 · 热不改变概率</div>
+            <div class="kpi-sub">${item.k}/49 · 热了也不会变大</div>
           </div>
         </div>
         ${renderHotMatrixTable(item)}
@@ -1086,14 +1086,14 @@
 
     el('modal-body').innerHTML = `
       <div class="detail-section" style="margin-top:0;padding-top:0;border-top:none;">
-        <h4>为什么这样分类 ${renderObsBadge(item.obs)}</h4>
+        <h4>怎么看这个组合 ${renderObsBadge(item.obs)}</h4>
         <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(item.obs ? item.obs.reason : '')}</p>
       </div>
 
       ${hotSectionHtml}
 
       <div class="detail-section">
-        <h4>包含号码</h4>
+        <h4>都有这些号码</h4>
         <div class="ball-grid">${ballsHtml}</div>
       </div>
 
@@ -1102,12 +1102,12 @@
       ${renderGapDistributionHtml(item)}
 
       <div class="detail-section">
-        <h4>${isDyn ? '动态序列说明' : '最近一次完整空窗（不含当前未结束段）'}</h4>
+        <h4>${isDyn ? '临时拼的组合说明' : '上一次"等了多久才又出现"'}</h4>
         ${lcgHtml}
       </div>
 
       <div class="detail-section">
-        <h4>最近 5 次命中时间线</h4>
+        <h4>最近 5 次出现的时间</h4>
         ${hitsHtml}
       </div>
     `;
@@ -1130,39 +1130,39 @@
             <strong>${escapeHtml(h.issue)}</strong>
             <span style="color:var(--muted);">${escapeHtml(h.date || '')}</span>
             ${renderBall(h.special, 'sm')}
-            <span style="color:var(--muted);font-size:0.78rem;">命中前 ${res.lag} 期（${escapeHtml(h.sourceIssue)}）平码</span>
+            <span style="color:var(--muted);font-size:0.78rem;">这期的特码来自 ${escapeHtml(h.sourceIssue)} 那期的平码（隔 ${res.lag} 期）</span>
           </li>
         `).join('')}</ul>`
-      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">暂无命中记录</p>';
+      : '<p style="margin:0;color:var(--muted);font-size:0.84rem;">还没有出现过</p>';
 
     box.innerHTML = `
       <div class="mc-banner">
-        <strong>观察意义：</strong>${renderObsBadge(obs)} ${escapeHtml(obs.reason)}
+        <strong>怎么看：</strong>${renderObsBadge(obs)} ${escapeHtml(obs.reason)}
       </div>
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">当前连续未发生</div>
+          <div class="kpi-label">已经连续多少期没发生了</div>
           <div class="kpi-value">${res.currentOmission} 期</div>
-          <div class="kpi-sub">有效对比 ${res.eligibleDraws} 期</div>
+          <div class="kpi-sub">一共有 ${res.eligibleDraws} 期可以对比</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">历史发生频率</div>
+          <div class="kpi-label">历史上发生的占比</div>
           <div class="kpi-value" style="font-size:1.1rem;">${fmtPct(res.hitRate, 2)}</div>
-          <div class="kpi-sub">共命中 ${res.hitCount} 次</div>
+          <div class="kpi-sub">一共发生过 ${res.hitCount} 次</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">间隔平均 / 中位</div>
+          <div class="kpi-label">每隔多久发生一次</div>
           <div class="kpi-value" style="font-size:1.1rem;">${fmtNum(gap.mean)} / ${fmtNum(gap.median)}</div>
-          <div class="kpi-sub">共 ${gap.count} 段间隔</div>
+          <div class="kpi-sub">一共 ${gap.count} 段</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">历史最长间隔</div>
+          <div class="kpi-label">历史上等最久的一次</div>
           <div class="kpi-value">${gap.max ?? '-'} 期</div>
-          <div class="kpi-sub">理论参考 6/49 (12.2%)</div>
+          <div class="kpi-sub">随机情况下大概每 8 期有 1 次（6/49，约 12.2%）</div>
         </div>
       </div>
       <div class="card">
-        <h2>刚好前 ${res.lag} 期平码 · 最近命中时间线</h2>
+        <h2>隔 ${res.lag} 期那次的平码里有特码 · 最近几次的时间</h2>
         ${hitsHtml}
       </div>
     `;
